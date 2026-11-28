@@ -109,7 +109,7 @@ KSRCS=(
     kernel/libc/memory.c lib/img/img.c
     kernel/libc/setjmp.c
     kernel/libc/time.c
-    kernel/drivers/acpi.c
+    kernel/drivers/acpi.c kernel/drivers/battery.c
     kernel/drivers/blockdev.c
     kernel/drivers/pci.c kernel/drivers/audio.c
     kernel/drivers/nvme.c
@@ -184,7 +184,7 @@ if command -v nasm >/dev/null 2>&1; then
         build/memory.o build/img.o \
         build/setjmp.o \
         build/time.o \
-        build/acpi.o \
+        build/acpi.o build/battery.o \
         build/blockdev.o \
         build/pci.o build/audio.o \
         build/nvme.o \
@@ -195,7 +195,7 @@ if command -v nasm >/dev/null 2>&1; then
 
     python3 scripts/build_flat.py
     cat build/bios_boot.bin build/bios_kernel.bin > build/sonionos_bios.img
-    truncate -s 2097152 build/sonionos_bios.img
+    truncate -s 8388608 build/sonionos_bios.img
     echo "[OK] Built Ring 3 User Space + Thin Ring 0 Kernels!"
 else
     echo "[SKIP] NASM not found!"

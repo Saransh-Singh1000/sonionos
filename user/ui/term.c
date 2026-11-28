@@ -16,7 +16,7 @@ static int  in_len = 0;
 static char cwd[64] = "/USER";
 static uint32_t frame_ticks = 0;
 
-static const uint8_t font5x7[64][5] = {
+static const uint8_t font5x7[95][5] = {
     {0x00,0x00,0x00,0x00,0x00}, {0x00,0x00,0x5F,0x00,0x00}, {0x00,0x07,0x00,0x07,0x00}, {0x14,0x7F,0x14,0x7F,0x14},
     {0x24,0x2A,0x7F,0x2A,0x12}, {0x23,0x13,0x08,0x64,0x62}, {0x36,0x49,0x55,0x22,0x50}, {0x00,0x05,0x03,0x00,0x00},
     {0x00,0x1C,0x22,0x41,0x00}, {0x00,0x41,0x22,0x1C,0x00}, {0x14,0x08,0x3E,0x08,0x14}, {0x08,0x08,0x3E,0x08,0x08},
@@ -32,7 +32,15 @@ static const uint8_t font5x7[64][5] = {
     {0x7F,0x09,0x09,0x09,0x06}, {0x3E,0x41,0x51,0x21,0x5E}, {0x7F,0x09,0x19,0x29,0x46}, {0x46,0x49,0x49,0x49,0x31},
     {0x01,0x01,0x7F,0x01,0x01}, {0x3F,0x40,0x40,0x40,0x3F}, {0x1F,0x20,0x40,0x20,0x1F}, {0x3F,0x40,0x38,0x40,0x3F},
     {0x63,0x14,0x08,0x14,0x63}, {0x07,0x08,0x70,0x08,0x07}, {0x61,0x51,0x49,0x45,0x43}, {0x00,0x7F,0x41,0x41,0x00},
-    {0x02,0x04,0x08,0x10,0x20}, {0x00,0x41,0x41,0x7F,0x00}, {0x04,0x02,0x01,0x02,0x04}, {0x40,0x40,0x40,0x40,0x40}
+    {0x02,0x04,0x08,0x10,0x20}, {0x00,0x41,0x41,0x7F,0x00}, {0x04,0x02,0x01,0x02,0x04}, {0x40,0x40,0x40,0x40,0x40},
+    {0x00,0x01,0x02,0x04,0x00}, {0x20,0x54,0x54,0x54,0x78}, {0x7F,0x48,0x44,0x44,0x38}, {0x38,0x44,0x44,0x44,0x20},
+    {0x38,0x44,0x44,0x48,0x7F}, {0x38,0x54,0x54,0x54,0x18}, {0x08,0x7E,0x09,0x01,0x02}, {0x08,0x54,0x54,0x54,0x3C},
+    {0x7F,0x08,0x04,0x04,0x78}, {0x00,0x44,0x7D,0x40,0x00}, {0x20,0x40,0x44,0x3D,0x00}, {0x7F,0x10,0x28,0x44,0x00},
+    {0x00,0x41,0x7F,0x40,0x00}, {0x7C,0x04,0x18,0x04,0x78}, {0x7C,0x08,0x04,0x04,0x78}, {0x38,0x44,0x44,0x44,0x38},
+    {0x7C,0x14,0x14,0x14,0x08}, {0x08,0x14,0x14,0x18,0x7C}, {0x7C,0x08,0x04,0x04,0x08}, {0x48,0x54,0x54,0x54,0x20},
+    {0x04,0x3F,0x44,0x40,0x20}, {0x3C,0x40,0x40,0x20,0x7C}, {0x1C,0x20,0x40,0x20,0x1C}, {0x3C,0x40,0x30,0x40,0x3C},
+    {0x44,0x28,0x10,0x28,0x44}, {0x0C,0x50,0x50,0x50,0x3C}, {0x44,0x64,0x54,0x4C,0x44}, {0x00,0x08,0x36,0x41,0x00},
+    {0x00,0x00,0x7F,0x00,0x00}, {0x00,0x41,0x36,0x08,0x00}, {0x08,0x08,0x2A,0x1C,0x08}
 };
 
 static void term_push_line(const char *s) {
@@ -61,8 +69,7 @@ static void term_printf(const char *fmt, ...) {
 
 static void draw_glyph(uint32_t *fb, int sw, int sh, int x, int y, char c, uint32_t col,
                        int cx, int cy, int cw, int ch) {
-    if (c >= 'a' && c <= 'z') c = (char)(c - 32);
-    if (c < 32 || c > 95) c = '?';
+    if (c < 32 || c > 126) c = '?';
     const uint8_t *g = font5x7[(int)c - 32];
     for (int col_i = 0; col_i < 5; col_i++) {
         uint8_t bits = g[col_i];
@@ -117,11 +124,51 @@ void term_draw(uint32_t *backbuf, int sw, int sh) {
 }
 
 static void term_resolve(const char *arg, char *out, size_t max_out) {
-    if (!arg || !*arg) { strncpy(out, cwd, max_out - 1); out[max_out - 1] = 0; return; }
-    if (arg[0] == '/') strncpy(out, arg, max_out - 1);
-    else if (strcmp(cwd, "/") == 0) snprintf(out, max_out, "/%s", arg);
-    else snprintf(out, max_out, "%s/%s", cwd, arg);
-    out[max_out - 1] = 0;
+    char raw[512];
+    if (!arg || !*arg) {
+        strncpy(raw, cwd, sizeof(raw) - 1);
+    } else if (arg[0] == '/') {
+        strncpy(raw, arg, sizeof(raw) - 1);
+    } else if (strcmp(cwd, "/") == 0) {
+        snprintf(raw, sizeof(raw), "/%s", arg);
+    } else {
+        snprintf(raw, sizeof(raw), "%s/%s", cwd, arg);
+    }
+    raw[sizeof(raw) - 1] = 0;
+
+    const char *segs[32];
+    int depth = 0;
+    char *p = raw;
+    while (*p) {
+        while (*p == '/') *p++ = 0;
+        if (!*p) break;
+        char *tok = p;
+        while (*p && *p != '/') p++;
+        if (*p) *p++ = 0;
+
+        if (strcmp(tok, ".") == 0) continue;
+        if (strcmp(tok, "..") == 0) {
+            if (depth > 0) depth--;
+        } else if (depth < 32) {
+            segs[depth++] = tok;
+        }
+    }
+
+    if (depth == 0) {
+        strncpy(out, "/", max_out - 1);
+        out[max_out - 1] = 0;
+        return;
+    }
+
+    size_t pos = 0;
+    for (int i = 0; i < depth && pos + 2 < max_out; i++) {
+        out[pos++] = '/';
+        size_t len = strlen(segs[i]);
+        if (pos + len >= max_out) len = max_out - pos - 1;
+        memcpy(out + pos, segs[i], len);
+        pos += len;
+    }
+    out[pos] = 0;
 }
 
 static void term_exec_cmd(const char *raw) {
@@ -195,6 +242,24 @@ static void term_exec_cmd(const char *raw) {
         buf[n] = 0;
         fclose(f);
         term_printf("%s", buf);
+    } else if (strcmp(p, "battery") == 0) {
+        FILE *f = fopen("/dev/battery", "rb");
+        if (f) {
+            uint8_t raw[16] = {0};
+            if (fread(raw, 1, 16, f) == 16) {
+                uint8_t present = raw[0], charging = raw[2], pct = raw[3];
+                if (!present) term_printf("[/dev/battery] Desktop / AC Power (100%%)");
+                else term_printf("[/dev/battery] %u%% (%s)", pct, charging == 1 ? "Charging" : "Discharging");
+            }
+            fclose(f);
+        } else term_printf("[/dev/battery] unavailable");
+    } else if (strcmp(p, "echo") == 0 || strcmp(p, "ECHO") == 0) {
+        term_printf("%s", arg);
+    } else if (strcmp(p, "pwd") == 0) {
+        term_printf("%s", cwd);
+    } else if (strcmp(p, "uptime") == 0) {
+        long long ms = (long long)sys_clock();
+        term_printf("Uptime: %lld.%03lld sec", ms / 1000, ms % 1000);
     } else if (strcmp(p, "reboot") == 0) {
         sys_reboot();
     } else if (strcmp(p, "poweroff") == 0 || strcmp(p, "shutdown") == 0) {
@@ -203,14 +268,19 @@ static void term_exec_cmd(const char *raw) {
         const char *prog = (strcmp(p, "exec") == 0 && *arg) ? arg : p;
         char path[256];
         term_resolve(prog, path, sizeof(path));
-        int rc = sys_exec(path);
-        if (rc < 0 && prog[0] != '/') {
-            char upath[256];
-            snprintf(upath, sizeof(upath), "/USER/%s", prog);
-            rc = sys_exec(upath);
+        FILE *chk = fopen(path, "rb");
+        if (!chk && prog[0] != '/') {
+            snprintf(path, sizeof(path), "/USER/%s", prog);
+            chk = fopen(path, "rb");
         }
-        if (rc >= 0) term_printf("[Child exited: %d]", rc);
-        else term_printf("%s: command not found", p);
+        if (chk) {
+            fclose(chk);
+            FILE *hf = fopen("/TMP_EXEC.TXT", "wb");
+            if (hf) { fwrite(path, 1, strlen(path), hf); fclose(hf); }
+            sys_exit(42);
+        } else {
+            term_printf("%s: command not found", p);
+        }
     }
 }
 
@@ -243,5 +313,9 @@ void term_on_key(const SonionKeyEvent *ev, int *out_exit) {
         in_buf[in_len] = 0;
     }
 }
+
+
+
+
 
 

@@ -1,3 +1,4 @@
+#include "drivers/battery.h"
 #include "drivers/audio.h"
 #include <stdint.h>
 #include <stddef.h>
@@ -45,6 +46,7 @@ void kernel_main(BootInfo *info) {
     if (info && info->acpi_rsdp) {
         if (acpi_init(info->acpi_rsdp) == 0)
             (void)acpi_find_table("FACP");
+    battery_init();
     }
     paging_init(info);
     syscall_init(info);
@@ -75,6 +77,7 @@ void kernel_main(BootInfo *info) {
     (void)rc;
     while (1) info->sleep_ms(100);
 }
+
 
 
 

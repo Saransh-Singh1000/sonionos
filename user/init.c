@@ -240,7 +240,21 @@ static void shell_exec(char *cmdline) {
             printf("[Child Ring 3 exited: %d]\n", rc);
         }
     } else if (!strcmp(cmd, "desktop") || !strcmp(cmd, "ui")) {
-        sys_exec("/USER/DESKTOP.SON");
+        while (sys_exec("/USER/DESKTOP.SON") == 42) {
+        FILE *hf = fopen("/TMP_EXEC.TXT", "rb");
+        if (hf) {
+            char app[256] = {0};
+            size_t n = fread(app, 1, sizeof(app) - 1, hf);
+            fclose(hf);
+            sys_remove("/TMP_EXEC.TXT");
+            if (n > 0) {
+                sys_clear();
+                int rc = sys_exec(app);
+                printf("\n[App %s exited: %d - press any key to return to Desktop]\n", app, rc);
+                sys_getchar(1);
+            }
+        }
+    }
     } else if (!strcmp(cmd, "reboot")) {
         printf("Rebooting...\n"); sys_reboot();
     } else if (!strcmp(cmd, "poweroff") || !strcmp(cmd, "shutdown")) {
@@ -259,7 +273,21 @@ void _start(void) {
     printf("[DISK] %s | [FS] %s (%s)\n", (char *)(di + 2),
            di[1] ? "MOUNTED" : "NONE", (char *)(di + 4));
     printf("Type 'help' for commands ('desktop' to launch UI).\n\n");
-    sys_exec("/USER/DESKTOP.SON");
+    while (sys_exec("/USER/DESKTOP.SON") == 42) {
+        FILE *hf = fopen("/TMP_EXEC.TXT", "rb");
+        if (hf) {
+            char app[256] = {0};
+            size_t n = fread(app, 1, sizeof(app) - 1, hf);
+            fclose(hf);
+            sys_remove("/TMP_EXEC.TXT");
+            if (n > 0) {
+                sys_clear();
+                int rc = sys_exec(app);
+                printf("\n[App %s exited: %d - press any key to return to Desktop]\n", app, rc);
+                sys_getchar(1);
+            }
+        }
+    }
 
     char line[256];
     while (1) {
@@ -269,6 +297,8 @@ void _start(void) {
     }
     sys_exit(0);
 }
+
+
 
 
 

@@ -1,7 +1,7 @@
 ENTRY(_start32)
 
 SECTIONS {
-    . = 0x10000;
+    . = 0x100000;
 
     .text ALIGN(0x1000) : {
         *(.text.trampoline)
@@ -18,7 +18,7 @@ SECTIONS {
         *(.data .data.*)
     }
 
-    . = 0x200000;
+    . = 0x800000;
     .bss : {
         *(COMMON)
         *(.bss .bss.*)

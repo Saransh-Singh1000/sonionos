@@ -170,22 +170,61 @@ static uint64_t bios_find_rsdp(void) {
     return bios_scan_rsdp(0xE0000, 0x100000);
 }
 
+static inline void outw(uint16_t port, uint16_t val) {
+    __asm__ volatile ("outw %0, %1" : : "a"(val), "Nd"(port));
+}
+static inline uint32_t pci_cfg_read32(uint8_t bus, uint8_t slot, uint8_t func, uint8_t off) {
+    uint32_t addr = 0x80000000U | ((uint32_t)bus << 16) | ((uint32_t)slot << 11) | ((uint32_t)func << 8) | (off & 0xFC);
+    __asm__ volatile ("outl %0, %1" : : "a"(addr), "Nd"((uint16_t)0xCF8));
+    uint32_t val;
+    __asm__ volatile ("inl %1, %0" : "=a"(val) : "Nd"((uint16_t)0xCFC));
+    return val;
+}
+static uint32_t find_vga_lfb(void) {
+    for (uint8_t slot = 0; slot < 32; slot++) {
+        uint32_t id = pci_cfg_read32(0, slot, 0, 0x00);
+        if (id == 0xFFFFFFFFU) continue;
+        uint32_t cls = pci_cfg_read32(0, slot, 0, 0x08) >> 16;
+        if (cls == 0x0300) {
+            uint32_t bar0 = pci_cfg_read32(0, slot, 0, 0x10) & ~0x0FU;
+            if (bar0) return bar0;
+        }
+    }
+    return 0xFD000000U;
+}
+static void vbe_dispi_set_1024x768x32(void) {
+    outw(0x01CE, 4); outw(0x01CF, 0x0000); /* VBE_DISPI_INDEX_ENABLE = disabled */
+    outw(0x01CE, 1); outw(0x01CF, 1024);   /* XRES = 1024 */
+    outw(0x01CE, 2); outw(0x01CF, 768);    /* YRES = 768 */
+    outw(0x01CE, 3); outw(0x01CF, 32);     /* BPP = 32 */
+    outw(0x01CE, 4); outw(0x01CF, 0x0041); /* ENABLED | LFB_ENABLED */
+}
+
 __attribute__((section(".text.entry")))
 void bios_entry(VesaModeInfo *vesa) {
     calibrate_tsc();
 
-    ps2_screen_w = (vesa && vesa->width) ? vesa->width : 800;
-    ps2_screen_h = (vesa && vesa->height) ? vesa->height : 600;
+    uint32_t fb_addr = (vesa && vesa->bpp == 32 && vesa->framebuffer >= 0x1000000U) ? vesa->framebuffer : 0;
+    uint32_t w = fb_addr ? vesa->width  : 1024;
+    uint32_t h = fb_addr ? vesa->height : 768;
+    uint32_t p = fb_addr ? (vesa->pitch / 4) : 1024;
+    if (!fb_addr) {
+        vbe_dispi_set_1024x768x32();
+        fb_addr = find_vga_lfb();
+    }
+
+    ps2_screen_w = (int32_t)w;
+    ps2_screen_h = (int32_t)h;
     ps2_mx = ps2_screen_w / 2;
     ps2_my = ps2_screen_h / 2;
 
     ps2_mouse_init();
 
     BootInfo info;
-    info.framebuffer = (uint32_t *)(uintptr_t)vesa->framebuffer;
-    info.width       = vesa->width  ? vesa->width  : 800;
-    info.height      = vesa->height ? vesa->height : 600;
-    info.pitch       = vesa->pitch  ? (vesa->pitch / 4) : info.width;
+    info.framebuffer = (uint32_t *)(uintptr_t)fb_addr;
+    info.width       = w;
+    info.height      = h;
+    info.pitch       = p;
     info.acpi_rsdp   = bios_find_rsdp();
     info.poll_input  = bios_poll_input;
     info.sleep_ms    = bios_sleep_ms;
@@ -199,6 +238,7 @@ void bios_entry(VesaModeInfo *vesa) {
 
 
 uint32_t g_mouse_dbg = 0;
+
 
 
 
