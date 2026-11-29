@@ -45,11 +45,10 @@ void kernel_main(BootInfo *info) {
     panic_init(info);
     /* Read ACPI tables before replacing the boot page tables. */
     if (info && info->acpi_rsdp) {
-        if (acpi_init(info->acpi_rsdp) == 0)
-            (void)acpi_find_table("FACP");
+        (void)acpi_init(info->acpi_rsdp);
+    }
     battery_init();
     vmm_init();
-    }
     paging_init(info);
     syscall_init(info);
     enable_write_combining((uintptr_t)info->framebuffer, (uint64_t)info->pitch * info->height * 4);
@@ -69,12 +68,12 @@ void kernel_main(BootInfo *info) {
     console_flush_now();
 
     console_set_color(0x0038BDF8, 0x00090D16);
-    console_puts("[KERNEL] Ring 0 Ready -> Launching /USER/INIT.BIN in Ring 3...");
+    console_puts("[KERNEL] Ring 0 Ready -> Launching /sys/init.bin in Ring 3...");
     console_flush_now();
 
-    int rc = ring3_exec("/USER/INIT.BIN");
+    int rc = ring3_exec("/sys/init.bin");
     console_set_color(0x00EF4444, 0x00090D16);
-    console_puts("[KERNEL] INIT.BIN exited or missing! Halting.");
+    console_puts("[KERNEL] init.bin exited or missing! Halting.");
     console_flush_now();
     (void)rc;
     while (1) info->sleep_ms(100);

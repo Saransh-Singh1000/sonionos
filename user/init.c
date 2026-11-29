@@ -6,7 +6,7 @@
 #include "usyscall.h"
 
 
-static char cwd[256] = "/USER";
+static char cwd[256] = "/user";
 
 static void resolve_path(const char *in, char *out, size_t out_sz) {
     char tmp[256];
@@ -116,7 +116,7 @@ static void shell_exec(char *cmdline) {
         printf("%s\n", cwd);
     } else if (!strcmp(cmd, "cd")) {
         char target[256];
-        resolve_path(*args ? args : "/USER", target, sizeof(target));
+        resolve_path(*args ? args : "/user", target, sizeof(target));
         if (!strcmp(target, "/")) { strcpy(cwd, "/"); return; }
         int dd = sys_opendir(target);
         if (dd < 0) { printf("cd: %s: No such directory\n", args); return; }
@@ -240,13 +240,13 @@ static void shell_exec(char *cmdline) {
             printf("[Child Ring 3 exited: %d]\n", rc);
         }
     } else if (!strcmp(cmd, "desktop") || !strcmp(cmd, "ui")) {
-        while (sys_exec("/USER/DESKTOP.SON") == 42) {
-        FILE *hf = fopen("/TMP_EXEC.TXT", "rb");
+        while (sys_exec("/sys/desktop.son") == 42) {
+        FILE *hf = fopen("/tmp/exec.txt", "rb");
         if (hf) {
             char app[256] = {0};
             size_t n = fread(app, 1, sizeof(app) - 1, hf);
             fclose(hf);
-            sys_remove("/TMP_EXEC.TXT");
+            sys_remove("/tmp/exec.txt");
             if (n > 0) {
                 sys_clear();
                 int rc = sys_exec(app);
@@ -275,13 +275,13 @@ void _start(void) {
     printf("[DISK] %s | [FS] %s (%s)\n", (char *)(di + 2),
            di[1] ? "MOUNTED" : "NONE", (char *)(di + 4));
     printf("Type 'help' for commands ('desktop' to launch UI).\n\n");
-    while (sys_exec("/USER/DESKTOP.SON") == 42) {
-        FILE *hf = fopen("/TMP_EXEC.TXT", "rb");
+    while (sys_exec("/sys/desktop.son") == 42) {
+        FILE *hf = fopen("/tmp/exec.txt", "rb");
         if (hf) {
             char app[256] = {0};
             size_t n = fread(app, 1, sizeof(app) - 1, hf);
             fclose(hf);
-            sys_remove("/TMP_EXEC.TXT");
+            sys_remove("/tmp/exec.txt");
             if (n > 0) {
                 sys_clear();
                 int rc = sys_exec(app);

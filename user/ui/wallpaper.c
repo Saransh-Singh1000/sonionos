@@ -8,8 +8,8 @@ static int   wp_loaded = 0;
 int wallpaper_load(const char *path) {
     wallpaper_unload();
     if (path && img_load(path, &wp_img)) { wp_loaded = 1; return 0; }
-    if (img_load("/SYSTEM/WALLPAPER.PNG", &wp_img)) { wp_loaded = 1; return 0; }
-    if (img_load("/SYSTEM/WALLPAPER.JPG", &wp_img)) { wp_loaded = 1; return 0; }
+    if (img_load("/sys/wallpaper.png", &wp_img)) { wp_loaded = 1; return 0; }
+    if (img_load("/sys/wallpaper.jpg", &wp_img)) { wp_loaded = 1; return 0; }
     return -1;
 }
 

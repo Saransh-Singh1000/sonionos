@@ -13,7 +13,21 @@ typedef struct {
     uint32_t rate_mw;       /* charge/discharge rate in mW */
 } SonionBatteryInfo;
 
+typedef struct {
+    uint8_t  acpi_hid_found;     /* 1 = PNP0C0A battery device found in DSDT/SSDT */
+    uint8_t  has_sta;            /* 1 = _STA object/method discovered */
+    uint8_t  has_bif;            /* 1 = _BIF object/method discovered */
+    uint8_t  has_bix;            /* 1 = _BIX object/method discovered */
+    uint8_t  has_bst;            /* 1 = _BST object/method discovered */
+    uint8_t  power_unit_mwh;     /* 1 = ACPI reports mWh (unit=0), 0 = reports mAh (unit=1) */
+    uint32_t sta_value;          /* evaluated _STA bitmask */
+    uint32_t design_capacity;    /* raw design capacity (mAh or mWh) */
+    uint32_t last_full_capacity; /* raw last full charge capacity */
+    uint32_t design_voltage_mv;  /* nominal design voltage in mV */
+} SonionBatteryDetails;
+
 void battery_init(void);
 void battery_poll(SonionBatteryInfo *out);
+void battery_get_details(SonionBatteryDetails *out);
 
 #endif

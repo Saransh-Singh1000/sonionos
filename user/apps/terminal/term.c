@@ -14,7 +14,7 @@ static char lines[TERM_LINES][TERM_COLS];
 static int  line_cnt = 0;
 static char in_buf[TERM_COLS];
 static int  in_len = 0;
-static char cwd[64] = "/USER";
+static char cwd[64] = "/user";
 static uint32_t frame_ticks = 0;
 
 void term_push_line(const char *s) {
@@ -146,7 +146,7 @@ static void term_exec_cmd(const char *raw) {
         if (sys_kmem(st) == 0) term_printf("Heap: %llu KB used / %llu KB total (%llu KB free)", st[1]/1024ULL, st[0]/1024ULL, st[2]/1024ULL);
     } else if (strcmp(p, "cd") == 0) {
         char path[256];
-        term_resolve(*arg ? arg : "/USER", path, sizeof(path));
+        term_resolve(*arg ? arg : "/user", path, sizeof(path));
         int dd = sys_opendir(path);
         if (dd >= 0) { sys_closedir(dd); strncpy(cwd, path, sizeof(cwd) - 1); cwd[sizeof(cwd) - 1] = 0; }
         else term_printf("cd: %s: No such directory", path);
@@ -185,10 +185,10 @@ static void term_exec_cmd(const char *raw) {
         char path[256];
         term_resolve(prog, path, sizeof(path));
         FILE *chk = fopen(path, "rb");
-        if (!chk && prog[0] != '/') { snprintf(path, sizeof(path), "/USER/%s", prog); chk = fopen(path, "rb"); }
+        if (!chk && prog[0] != '/') { snprintf(path, sizeof(path), "/bin/%s", prog); chk = fopen(path, "rb"); }
         if (chk) {
             fclose(chk);
-            FILE *hf = fopen("/TMP_EXEC.TXT", "wb");
+            FILE *hf = fopen("/tmp/exec.txt", "wb");
             if (hf) { fwrite(path, 1, strlen(path), hf); fclose(hf); }
             sys_exit(42);
         } else term_run_in_zsh(raw);

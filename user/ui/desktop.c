@@ -31,7 +31,7 @@ static void open_sys_window(void) {
 }
 
 static void open_files_window(void) {
-    if (!files_win) files_win = win_create("Files - /USER", 140, 118, 450, 260);
+    if (!files_win) files_win = win_create("Files - /user", 140, 118, 450, 260);
     else win_set_visible(files_win, 1);
 }
 
@@ -186,8 +186,8 @@ void desktop_draw_apps(void) {
     }
 
     if (files_win && win_is_visible(files_win)) {
-        win_draw_text(files_win, 8, 8, "Directory: /USER", 0x0038BDF8);
-        int dd = sys_opendir("/USER");
+        win_draw_text(files_win, 8, 8, "Directory: /user", 0x0038BDF8);
+        int dd = sys_opendir("/user");
         if (dd >= 0) {
             UserDirEntry ent;
             int y = 26;

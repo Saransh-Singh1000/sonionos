@@ -11,7 +11,7 @@ int main(void) {
     UiFramebuffer fb;
     if (!ui_fb_open(&fb)) return 1;
 
-    wallpaper_load("/SYSTEM/WALLPAPER.RGB");
+    wallpaper_load("/sys/wallpaper.rgb");
     icons_init();
 
     BootInfo info;
