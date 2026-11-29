@@ -1,0 +1,12 @@
+D:/sonionos/build-cmake/CMakeFiles/sonion_logo.dir
+D:/sonionos/build-cmake/CMakeFiles/sonion_init_objs.dir
+D:/sonionos/build-cmake/CMakeFiles/sonion_init.dir
+D:/sonionos/build-cmake/CMakeFiles/sonion_desktop_objs.dir
+D:/sonionos/build-cmake/CMakeFiles/sonion_desktop.dir
+D:/sonionos/build-cmake/CMakeFiles/sonion_uefi_objs.dir
+D:/sonionos/build-cmake/CMakeFiles/x86_64_uefi.dir
+D:/sonionos/build-cmake/CMakeFiles/sonion_bios_objs.dir
+D:/sonionos/build-cmake/CMakeFiles/x86_64_bios.dir
+D:/sonionos/build-cmake/CMakeFiles/sonionos_all.dir
+D:/sonionos/build-cmake/CMakeFiles/edit_cache.dir
+D:/sonionos/build-cmake/CMakeFiles/rebuild_cache.dir

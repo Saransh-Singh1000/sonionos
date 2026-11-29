@@ -33,3 +33,9 @@ with open("build/bios_boot.bin", "r+b") as bf:
     bf.seek(2)
     bf.write(struct.pack("<H", chunks))
 print(f"[PATCH] Bootloader configured for {chunks} x 32KB chunks ({chunks * 32} KB)")
+
+boot_bin = open("build/bios_boot.bin", "rb").read()
+kern_bin = open("build/bios_kernel.bin", "rb").read()
+img_data = (boot_bin + kern_bin).ljust(8388608, b"\x00")
+open("build/sonionos_bios.img", "wb").write(img_data)
+print(f" Built build/sonionos_bios.img ({len(img_data)} bytes)")
