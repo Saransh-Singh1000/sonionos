@@ -1,5 +1,4 @@
-﻿@'
-# Build & Release Artifacts
+﻿# Build & Release Artifacts
 build/
 *.o
 *.a
@@ -37,6 +36,4 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .vscode/
-'@ | Set-Content -Encoding ASCII .gitignore
 
-git status -s
