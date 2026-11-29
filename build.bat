@@ -26,12 +26,12 @@ if errorlevel 1 goto :error
 
 if exist "user\ui\main.c" (
     echo === [1B/4] Compiling Ring 3 Desktop UI [user\ui\ -> DESKTOP.SON] ===
-    gcc -O2 -ffast-math -ffreestanding -fno-stack-protector -mno-stack-arg-probe -mno-red-zone -fno-asynchronous-unwind-tables -U_WIN32 -U_WIN64 -Iuser\ui -Isdk\include user\ui\*.c user\ui\drivers\*.c sdk\lib\crt0.o sdk\lib\img.o sdk\lib\stdio.o sdk\lib\time.o sdk\lib\memory.o kernel\libc\string.c kernel\libc\stdlib.c kernel\libc\math.c -nostdlib "-Wl,--disable-dynamicbase,--image-base,0x0,-T,sdk\lib\child.ld" -o build\desktop.elf
+    gcc -O2 -ffast-math -ffreestanding -fno-stack-protector -mno-stack-arg-probe -mno-red-zone -fno-asynchronous-unwind-tables -U_WIN32 -U_WIN64 -Iuser\ui -Iuser\apps\terminal -Isdk\include user\ui\*.c user\ui\drivers\*.c user\apps\terminal\*.c sdk\lib\crt0.o sdk\lib\img.o sdk\lib\stdio.o sdk\lib\time.o sdk\lib\memory.o kernel\libc\string.c kernel\libc\stdlib.c kernel\libc\math.c sdk\lib\setjmp.o sdk\lib\locale_signal.o build\zsh\src\Src\zsh_main.o sdk\lib\libzsh.a sdk\lib\termcap.o -nostdlib "-Wl,--disable-dynamicbase,--image-base,0x0,-T,sdk\lib\child.ld" -o build\desktop.elf
     if errorlevel 1 goto :error
     objcopy -O binary build\desktop.elf disk\USER\DESKTOP.SON
     if errorlevel 1 goto :error
 )
-set KSRCS=kernel\arch\gdt.c kernel\arch\paging.c kernel\arch\syscall.c kernel\drivers\acpi.c kernel\drivers\battery.c kernel\drivers\ahci.c kernel\drivers\ata.c kernel\drivers\blockdev.c kernel\drivers\nvme.c kernel\drivers\pci.c kernel\drivers\audio.c kernel\drivers\usb_msc.c kernel\fs\fat32.c kernel\libc\memory.c lib\img\img.c kernel\libc\setjmp.c kernel\libc\string.c kernel\libc\time.c kernel\console.c kernel\splash.c kernel\kernel.c kernel\sched.c kernel\kbd_events.c kernel\panic.c
+set KSRCS=kernel\arch\gdt.c kernel\arch\paging.c kernel\arch\syscall.c kernel\arch\vmm.c kernel\drivers\acpi.c kernel\drivers\battery.c kernel\drivers\ahci.c kernel\drivers\ata.c kernel\drivers\blockdev.c kernel\drivers\nvme.c kernel\drivers\pci.c kernel\drivers\audio.c kernel\drivers\usb_msc.c kernel\fs\fat32.c kernel\libc\memory.c lib\img\img.c kernel\libc\setjmp.c kernel\libc\string.c kernel\libc\time.c kernel\console.c kernel\splash.c kernel\kernel.c kernel\sched.c kernel\kbd_events.c kernel\panic.c
 
 python scripts\embed_logo.py
 if errorlevel 1 goto :error
@@ -55,7 +55,7 @@ if %errorlevel%==0 (
         if errorlevel 1 goto :error
     )
 
-    ld --disable-dynamicbase --image-base 0x10000 -T boot\bios\bios.ld -o build\bios_kernel.elf build\entry64.o build\bios_hal.o build\acpi.o build\battery.o build\gdt.o build\paging.o build\syscall.o build\ahci.o build\ata.o build\blockdev.o build\nvme.o build\pci.o build\audio.o build\usb_msc.o build\fat32.o build\memory.o build\img.o build\setjmp.o build\string.o build\time.o build\console.o build\splash.o build\kernel.o build\sched.o build\kbd_events.o build\panic.o
+    ld --disable-dynamicbase --image-base 0x10000 -T boot\bios\bios.ld -o build\bios_kernel.elf build\entry64.o build\bios_hal.o build\acpi.o build\battery.o build\gdt.o build\paging.o build\syscall.o build\vmm.o build\ahci.o build\ata.o build\blockdev.o build\nvme.o build\pci.o build\audio.o build\usb_msc.o build\fat32.o build\memory.o build\img.o build\setjmp.o build\string.o build\time.o build\console.o build\splash.o build\kernel.o build\sched.o build\kbd_events.o build\panic.o
     if errorlevel 1 goto :error
 
     python scripts\build_flat.py
@@ -89,6 +89,11 @@ goto :eof
 echo [ERROR] Build failed!
 pause
 exit /b 1
+
+
+
+
+
 
 
 

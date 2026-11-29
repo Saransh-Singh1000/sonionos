@@ -109,6 +109,10 @@ static void dev_s32_str(int32_t v, char *buf) {
     if (v < 0) { buf[0] = '-'; dev_u32_str((uint32_t)(-v), buf + 1); }
     else dev_u32_str((uint32_t)v, buf);
 }
+#define PIPE_CAP 4096
+static uint8_t  pipe_buf[PIPE_CAP];
+static uint32_t pipe_r = 0, pipe_w = 0, pipe_open = 0;
+static int      stdout_redir_fd = 1;
 static uint8_t tty0_icanon = 1;
 static uint8_t tty0_echo   = 1;
 
@@ -164,6 +168,25 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
     uint64_t a1 = f->rdi, a2 = f->rsi, a3 = f->rdx;
     sched_tick();
     switch (num) {
+                case 22: { /* SYS_PIPE */
+            if (!a1 || !user_ptr_ok((void *)a1, 8)) return (uint64_t)-1;
+            pipe_r = pipe_w = 0; pipe_open = 1;
+            int *fds = (int *)a1; fds[0] = 300; fds[1] = 301;
+            return 0;
+        }
+        case 23: { /* SYS_DUP2 */
+            if ((int)a2 == 1) stdout_redir_fd = (int)a1;
+            return a2;
+        }
+        case 24: { /* SYS_STAT */
+            if (!a1 || !a2 || !user_ptr_ok((void *)a2, 8)) return (uint64_t)-1;
+            Fat32Dir *dd = fat32_opendir((const char *)a1);
+            if (dd) { fat32_closedir(dd); ((uint32_t *)a2)[0] = 0; ((int *)a2)[1] = 1; return 0; }
+            Fat32File *f = fat32_open((const char *)a1, "rb");
+            if (!f) return (uint64_t)-1;
+            ((uint32_t *)a2)[0] = f->size; ((int *)a2)[1] = 0; fat32_close(f);
+            return 0;
+        }
         case SYS_EXIT:
             int d = (r3_depth > 0) ? (r3_depth - 1) : 0; r3_exit_code[d] = (int)a1;
             longjmp(r3_ret_jmp[d], 1);
@@ -189,6 +212,18 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
         case SYS_READ: {
             if ((int)a1 == 100) return 0;
             if ((int)a1 == 101) { if (a2 && a3) memset((void *)a2, 0, (size_t)a3); return a3; }
+            if ((int)a1 == 300) {
+                if (!a2 || !user_ptr_ok((void *)a2, (size_t)a3)) return 0;
+                uint8_t *dst = (uint8_t *)a2; size_t n = 0;
+                while (n < (size_t)a3 && pipe_r != pipe_w) { dst[n++] = pipe_buf[pipe_r]; pipe_r = (pipe_r + 1) % PIPE_CAP; }
+                return (uint64_t)n;
+            }
+            if ((int)a1 == 301) {
+                if (!a2 || !user_ptr_ok((void *)a2, (size_t)a3)) return 0;
+                const uint8_t *src = (const uint8_t *)a2; size_t n = 0;
+                while (n < (size_t)a3 && ((pipe_w + 1) % PIPE_CAP) != pipe_r) { pipe_buf[pipe_w] = src[n++]; pipe_w = (pipe_w + 1) % PIPE_CAP; }
+                return (uint64_t)n;
+            }
             if ((int)a1 == 108) {
                 if (!a2 || a3 == 0 || !user_ptr_ok((void *)a2, (size_t)a3)) return 0;
                 char *dst = (char *)a2;
@@ -296,6 +331,18 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
         case SYS_FWRITE:
             if ((int)a1 == 100) return a3;
             if ((int)a1 == 104) { uint64_t w = kernel_dev_fb_write(dev_fb_pos, (const void *)a2, a3); dev_fb_pos += w; return w; }
+            if ((int)a1 == 300) {
+                if (!a2 || !user_ptr_ok((void *)a2, (size_t)a3)) return 0;
+                uint8_t *dst = (uint8_t *)a2; size_t n = 0;
+                while (n < (size_t)a3 && pipe_r != pipe_w) { dst[n++] = pipe_buf[pipe_r]; pipe_r = (pipe_r + 1) % PIPE_CAP; }
+                return (uint64_t)n;
+            }
+            if ((int)a1 == 301) {
+                if (!a2 || !user_ptr_ok((void *)a2, (size_t)a3)) return 0;
+                const uint8_t *src = (const uint8_t *)a2; size_t n = 0;
+                while (n < (size_t)a3 && ((pipe_w + 1) % PIPE_CAP) != pipe_r) { pipe_buf[pipe_w] = src[n++]; pipe_w = (pipe_w + 1) % PIPE_CAP; }
+                return (uint64_t)n;
+            }
             if ((int)a1 == 108) {
                 if (!a2 || a3 == 0 || !user_ptr_ok((void *)a2, (size_t)a3)) return 0;
                 char *dst = (char *)a2;
@@ -631,6 +678,8 @@ void ring3_fault_recover(uint64_t exc, uint64_t rip, uint64_t cr2) {
     r3_exit_code[d] = -(int)(128 + exc);
     longjmp(r3_ret_jmp[d], 1);
 }
+
+
 
 
 

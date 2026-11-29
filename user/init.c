@@ -250,7 +250,9 @@ static void shell_exec(char *cmdline) {
             if (n > 0) {
                 sys_clear();
                 int rc = sys_exec(app);
-                printf("\n[App %s exited: %d - press any key to return to Desktop]\n", app, rc);
+                /* tty0_reset */
+        { FILE *tc = fopen("/dev/tty0.ctl", "wb"); if (tc) { fwrite("icanon=1 echo=1", 1, 15, tc); fclose(tc); } }
+        printf("\n[App %s exited: %d - press any key to return to Desktop]\n", app, rc);
                 sys_getchar(1);
             }
         }
@@ -283,7 +285,9 @@ void _start(void) {
             if (n > 0) {
                 sys_clear();
                 int rc = sys_exec(app);
-                printf("\n[App %s exited: %d - press any key to return to Desktop]\n", app, rc);
+                /* tty0_reset */
+        { FILE *tc = fopen("/dev/tty0.ctl", "wb"); if (tc) { fwrite("icanon=1 echo=1", 1, 15, tc); fclose(tc); } }
+        printf("\n[App %s exited: %d - press any key to return to Desktop]\n", app, rc);
                 sys_getchar(1);
             }
         }
@@ -297,6 +301,7 @@ void _start(void) {
     }
     sys_exit(0);
 }
+
 
 
 

@@ -9,6 +9,17 @@
 #define ECHO    0x0008U
 #define ISIG    0x0001U
 #define TCSANOW 0
+#define VINTR 0
+#define VQUIT 1
+#define VERASE 2
+#define VKILL 3
+#define VEOF 4
+#define VTIME 5
+#define VMIN 6
+#define VSTART 8
+#define VSTOP 9
+#define VSUSP 10
+#define NCCS 16
 
 typedef uint32_t tcflag_t;
 typedef uint8_t  cc_t;

@@ -5,6 +5,8 @@
 #include <math.h>
 #include <errno.h>
 #include "../usyscall.h"
+__attribute__((weak)) void term_stdio_hook(const char *s, size_t n) { sys_write(s, n); }
+
 
 
 FILE __sonion_stdin  = { 1, 0, 0, 0, 0, -1, 1, 0 };
@@ -397,7 +399,7 @@ int scanf(const char *fmt, ...) {
     va_end(ap); return r;
 }
 
-static void u_putc_con(char c) { sys_write(&c, 1); }
+static void u_putc_con(char c) { term_stdio_hook(&c, 1); }
 
 FILE *fopen(const char *filename, const char *mode) {
     if (!filename || !mode) { errno = EINVAL; return 0; }
@@ -474,7 +476,7 @@ size_t fread(void *ptr, size_t size, size_t nmemb, FILE *stream) {
 
 size_t fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream) {
     if (!stream || !stream->in_use || !ptr || !size || !nmemb) return 0;
-    if (stream->kind == 0) { sys_write((const char *)ptr, size * nmemb); return nmemb; }
+    if (stream->kind == 0) { term_stdio_hook((const char *)ptr, size * nmemb); return nmemb; }
     int fd = (int)(intptr_t)stream->handle - 1;
     int64_t w = sys_fwrite(fd, ptr, size * nmemb);
     return (w > 0) ? ((size_t)w / size) : 0;
@@ -544,5 +546,7 @@ int feof(FILE *stream) { return stream ? stream->eof : 0; }
 int ferror(FILE *stream) { return stream ? stream->err : 0; }
 void perror(const char *s) { if (s && *s) fprintf(stderr, "%s: ", s); fprintf(stderr, "%s\n", strerror(errno)); }
 char *tmpnam(char *s) { static char b[32]; static int n = 0; char *p = s ? s : b; snprintf(p, 32, "/TMP_%d.TMP", n++); return p; }
+
+
 
 

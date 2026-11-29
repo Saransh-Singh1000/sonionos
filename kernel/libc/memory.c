@@ -47,6 +47,10 @@ void *malloc(size_t size) {
 
 void free(void *ptr) {
     if (!ptr) return;
+    uintptr_t up = (uintptr_t)ptr;
+    uintptr_t hb = (uintptr_t)heap_buf;
+    if (up <= hb || up >= hb + sizeof(heap_buf) || (up & 0x7ULL) != 0) return;
+    if (!ptr) return;
     BlockHdr *hdr = ((BlockHdr *)ptr) - 1;
     hdr->free = 1;
 
@@ -97,3 +101,5 @@ void kheap_stats(size_t *total_b, size_t *used_b, size_t *free_b, size_t *used_c
     if (used_cnt) *used_cnt = uc;
     if (free_cnt) *free_cnt = fc;
 }
+
+

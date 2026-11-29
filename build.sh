@@ -104,7 +104,7 @@ KSRCS=(
     kernel/console.c
     kernel/arch/gdt.c
     kernel/arch/paging.c
-    kernel/arch/syscall.c
+    kernel/arch/syscall.c kernel/arch/vmm.c
     kernel/libc/string.c
     kernel/libc/memory.c lib/img/img.c
     kernel/libc/setjmp.c
@@ -179,7 +179,7 @@ if command -v nasm >/dev/null 2>&1; then
         build/console.o \
         build/gdt.o \
         build/paging.o \
-        build/syscall.o \
+        build/syscall.o build/vmm.o \
         build/string.o \
         build/memory.o build/img.o \
         build/setjmp.o \

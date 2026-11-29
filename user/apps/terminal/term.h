@@ -5,7 +5,8 @@
 #include "usyscall.h"
 
 void term_init(void);
+void term_show(void);
 void term_on_key(const SonionKeyEvent *ev, int *out_exit);
-void term_draw(uint32_t *backbuf, int sw, int sh);
+void term_draw(void);
 
 #endif

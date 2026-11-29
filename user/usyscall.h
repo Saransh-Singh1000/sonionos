@@ -28,6 +28,10 @@
 #define SYS_DISK_INFO  19
 #define SYS_EXEC       20
 #define SYS_BATCH      21
+#define SYS_PIPE 22
+#define SYS_DUP2 23
+#define SYS_STAT 24
+
 
 typedef struct {
     int      in_use;
@@ -152,7 +156,12 @@ static inline int sys_audio_info(char *name_buf, size_t max_len) {
 #define KMOD_SUPER  0x40
 #define KMOD_CAPS   0x80
 
+typedef struct { uint32_t size; int is_dir; } SonionStat;
+static inline int sys_pipe(int fds[2]) { return (int)syscall3(SYS_PIPE, (uint64_t)(uintptr_t)fds, 0, 0); }
+static inline int sys_dup2(int oldfd, int newfd) { return (int)syscall3(SYS_DUP2, (uint64_t)oldfd, (uint64_t)newfd, 0); }
+static inline int sys_stat(const char *path, SonionStat *st) { return (int)syscall3(SYS_STAT, (uint64_t)(uintptr_t)path, (uint64_t)(uintptr_t)st, 0); }
 #endif
+
 
 
 

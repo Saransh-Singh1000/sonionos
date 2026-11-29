@@ -1,3 +1,4 @@
+#include "arch/vmm.h"
 #include "drivers/battery.h"
 #include "drivers/audio.h"
 #include <stdint.h>
@@ -47,6 +48,7 @@ void kernel_main(BootInfo *info) {
         if (acpi_init(info->acpi_rsdp) == 0)
             (void)acpi_find_table("FACP");
     battery_init();
+    vmm_init();
     }
     paging_init(info);
     syscall_init(info);
@@ -77,6 +79,7 @@ void kernel_main(BootInfo *info) {
     (void)rc;
     while (1) info->sleep_ms(100);
 }
+
 
 
 
