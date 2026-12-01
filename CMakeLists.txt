@@ -33,7 +33,6 @@ if(SONION_COMPILER STREQUAL "gcc")
 elseif(SONION_COMPILER STREQUAL "clang")
     find_program(CLANG_BIN NAMES clang REQUIRED)
     set(CMAKE_C_COMPILER "${CLANG_BIN}" CACHE FILEPATH "" FORCE)
-    set(CMAKE_C_COMPILER_TARGET "x86_64-w64-windows-gnu" CACHE STRING "" FORCE)
     set(SONION_TARGET_FLAGS "--target=x86_64-w64-windows-gnu")
     set(SONION_USE_LLD TRUE)
 

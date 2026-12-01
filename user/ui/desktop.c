@@ -20,6 +20,62 @@ static SonionWindow *set_win = 0;
 static Image terminal_icon;
 static int terminal_icon_loaded = 0;
 
+static unsigned int terminal_anim_phase = 0;
+
+static uint32_t terminal_mix(uint32_t a, uint32_t b, int t) {
+    int r = (((a >> 16) & 255) * (64-t) + ((b >> 16) & 255) * t) / 64;
+    int g = (((a >> 8) & 255) * (64-t) + ((b >> 8) & 255) * t) / 64;
+    int bl = ((a & 255) * (64-t) + (b & 255) * t) / 64;
+    return (r << 16) | (g << 8) | bl;
+}
+
+static void draw_glow_outline(int x, int y, int w, int h, int radius,
+                              uint32_t color, uint8_t alpha) {
+    for (int i = 0; i < w + radius * 2; i++) {
+        gfx_blend_pixel(x-radius+i, y-radius, color, alpha);
+        gfx_blend_pixel(x-radius+i, y+h+radius-1, color, alpha);
+    }
+    for (int i = 0; i < h + radius * 2; i++) {
+        gfx_blend_pixel(x-radius, y-radius+i, color, alpha);
+        gfx_blend_pixel(x+w+radius-1, y-radius+i, color, alpha);
+    }
+}
+
+static void draw_terminal_tile(int x, int y, int hovered) {
+    int phase = terminal_anim_phase % 192;
+    uint32_t violet = 0x008B5CF6;
+    uint32_t electric = 0x00A855F7;
+    uint32_t magenta = 0x00D946EF;
+    uint32_t glow;
+
+    if (phase < 64) glow = terminal_mix(violet, electric, phase);
+    else if (phase < 128) glow = terminal_mix(electric, magenta, phase-64);
+    else glow = terminal_mix(magenta, violet, phase-128);
+
+    for (int r = 4; r >= 1; r--) {
+        int alpha = hovered ? 48-r*6 : 25-r*3;
+        draw_glow_outline(x, y, 40, 40, r, glow, (uint8_t)alpha);
+    }
+
+    gfx_fill_rect(x, y, 40, 40, 0x00150927);
+    gfx_rect(x, y, 40, 40, 0x00512A83);
+    gfx_fill_rect(x+2, y+2, 36, 36, 0x00281745);
+    gfx_rect(x+2, y+2, 36, 36, glow);
+    gfx_fill_rect(x+5, y+5, 30, 30, 0x00BBA3FF);
+    gfx_rect(x+4, y+4, 32, 32, 0x006B35B5);
+
+    if (terminal_icon_loaded) {
+        gfx_draw_image(terminal_icon.pixels, terminal_icon.width,
+                       terminal_icon.height, x+5, y+5, 30, 30);
+    } else {
+        gfx_fill_rect(x+10, y+12, 20, 16, 0x000D0920);
+        gfx_fill_rect(x+13, y+16, 6, 2, 0x00FFFFFF);
+        gfx_fill_rect(x+18, y+19, 2, 5, 0x00FFFFFF);
+        gfx_fill_rect(x+18, y+23, 7, 2, 0x00FFFFFF);
+    }
+}
+
+
 static int inside(int x, int y, int rx, int ry, int rw, int rh) {
     return x >= rx && y >= ry && x < rx + rw && y < ry + rh;
 }
@@ -70,13 +126,7 @@ static void draw_open_apps(void) {
         if (inner >= 0 && inner < (int)d_info->width) gfx_blend_pixel(inner, y, 0x0022D3EE, alpha);
     }
 
-    int ix = cx + 30, iy = cy - 20;
-    gfx_fill_rect(ix, iy, 40, 40, near ? 0x0038BDF8 : 0x002B5675);
-    gfx_rect(ix, iy, 40, 40, near ? 0x00FFFFFF : 0x007B9BB8);
-    gfx_fill_rect(ix + 8, iy + 9, 24, 22, 0x00090D16);
-    gfx_fill_rect(ix + 12, iy + 15, 8, 2, 0x00FFFFFF);
-    gfx_fill_rect(ix + 18, iy + 19, 2, 7, 0x00FFFFFF);
-    gfx_fill_rect(ix + 18, iy + 24, 8, 2, 0x00FFFFFF);
+    draw_terminal_tile(cx + 30, cy - 20, near);
 }
 
 static void draw_scene(void) {
@@ -112,18 +162,32 @@ static void draw_scene(void) {
     for (int i = 0; i < 5; i++) {
         int x = dx + 14 + i * 72;
         if (x + 40 >= dx + dw) break;
-        gfx_fill_rect(x, dy + 8, 40, 40, colors[i]);
-        gfx_rect(x, dy + 8, 40, 40, 0x00E2E8F0);
-        if (i == 0 && terminal_icon_loaded)
-            gfx_draw_image(terminal_icon.pixels, terminal_icon.width,
-                           terminal_icon.height, x + 4, dy + 12, 32, 32);
+        if (i == 0) {
+            draw_terminal_tile(x, dy + 8,
+                inside(mouse_x, mouse_y, x, dy + 8, 40, 40));
+        } else {
+            gfx_fill_rect(x, dy + 8, 40, 40, colors[i]);
+            gfx_rect(x, dy + 8, 40, 40, 0x00E2E8F0);
+        }
     }
     draw_open_apps();
+    terminal_anim_phase = (terminal_anim_phase + 1) % 192;
 }
 
-void desktop_console_bounds(int *x, int *y, int *w, int *h) { if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0; }
-int  desktop_console_visible(void) { return 0; }
-void desktop_refresh(void) { if (d_info) draw_scene(); }
+void desktop_console_bounds(int *x, int *y, int *w, int *h) {
+    if (x) *x = 0;
+    if (y) *y = 0;
+    if (w) *w = 0;
+    if (h) *h = 0;
+}
+
+int desktop_console_visible(void) {
+    return 0;
+}
+
+void desktop_refresh(void) {
+    if (d_info) draw_scene();
+}
 
 void desktop_init(BootInfo *info, uint32_t *backbuf) {
     if (!info || !backbuf || !info->width || !info->height) return;

@@ -4,10 +4,18 @@ set(OUT_DESKTOP "${CMAKE_SOURCE_DIR}/disk/sys/desktop.son")
 set(INIT_ELF "${BUILD_DIR}/init.elf")
 set(DESKTOP_ELF "${BUILD_DIR}/desktop.elf")
 
+if(SONION_COMPILER STREQUAL "clang")
+    set(SONION_USER_TARGET_FLAGS "--target=x86_64-unknown-none-elf")
+    set(SONION_UEFI_TARGET_FLAGS "--target=x86_64-w64-windows-gnu")
+else()
+    set(SONION_USER_TARGET_FLAGS "${SONION_USER_TARGET_FLAGS}")
+    set(SONION_UEFI_TARGET_FLAGS "${SONION_USER_TARGET_FLAGS}")
+endif()
+
 file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/disk/efi/boot" "${CMAKE_SOURCE_DIR}/disk/sys/icons" "${CMAKE_SOURCE_DIR}/disk/bin" "${CMAKE_SOURCE_DIR}/disk/user" "${CMAKE_SOURCE_DIR}/disk/tmp" "${BUILD_DIR}")
 
 set(COMMON_C_FLAGS
-    ${SONION_TARGET_FLAGS}
+    ${SONION_USER_TARGET_FLAGS}
     -O2 -ffast-math -ffreestanding -fno-stack-protector
     -mno-stack-arg-probe -fno-asynchronous-unwind-tables
     -fno-unwind-tables -mno-red-zone -mno-avx
@@ -44,7 +52,7 @@ target_compile_options(sonion_init_objs PRIVATE ${COMMON_C_FLAGS} -U_WIN32 -U_WI
 target_include_directories(sonion_init_objs PRIVATE "${CMAKE_SOURCE_DIR}/user" ${KERNEL_INCLUDES})
 
 add_custom_command(OUTPUT "${OUT_INIT}"
-    COMMAND ${CMAKE_C_COMPILER} ${SONION_TARGET_FLAGS} ${LINK_FUSE_FLAG} -nostdlib "-Wl,--disable-dynamicbase,--image-base,0x0,-T,${CMAKE_SOURCE_DIR}/user/user.ld" $<TARGET_OBJECTS:sonion_init_objs> -o "${INIT_ELF}"
+    COMMAND ${CMAKE_C_COMPILER} ${SONION_USER_TARGET_FLAGS} ${LINK_FUSE_FLAG} -nostdlib "-Wl,-T,${CMAKE_SOURCE_DIR}/user/user.ld" $<TARGET_OBJECTS:sonion_init_objs> -o "${INIT_ELF}"
     COMMAND ${CMAKE_OBJCOPY} -O binary "${INIT_ELF}" "${OUT_INIT}"
     DEPENDS sonion_init_objs "${CMAKE_SOURCE_DIR}/user/user.ld" WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" COMMAND_EXPAND_LISTS VERBATIM)
 add_custom_target(sonion_init DEPENDS "${OUT_INIT}")
@@ -60,7 +68,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/sdk/lib/libzsh.a" AND EXISTS "${CMAKE_SOURCE_DIR}
 endif()
 
 add_custom_command(OUTPUT "${OUT_DESKTOP}"
-    COMMAND ${CMAKE_C_COMPILER} ${SONION_TARGET_FLAGS} ${LINK_FUSE_FLAG} -nostdlib "-Wl,--disable-dynamicbase,--image-base,0x0,-T,${CMAKE_SOURCE_DIR}/sdk/lib/child.ld" $<TARGET_OBJECTS:sonion_desktop_objs> ${DESKTOP_SDK_LIBS} -o "${DESKTOP_ELF}"
+    COMMAND ${CMAKE_C_COMPILER} ${SONION_USER_TARGET_FLAGS} ${LINK_FUSE_FLAG} -nostdlib "-Wl,-T,${CMAKE_SOURCE_DIR}/sdk/lib/child.ld" $<TARGET_OBJECTS:sonion_desktop_objs> ${DESKTOP_SDK_LIBS} -o "${DESKTOP_ELF}"
     COMMAND ${CMAKE_OBJCOPY} -O binary "${DESKTOP_ELF}" "${OUT_DESKTOP}"
     DEPENDS sonion_desktop_objs "${CMAKE_SOURCE_DIR}/sdk/lib/child.ld" ${DESKTOP_SDK_LIBS} WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" COMMAND_EXPAND_LISTS VERBATIM)
 add_custom_target(sonion_desktop DEPENDS "${OUT_DESKTOP}")

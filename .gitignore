@@ -1,4 +1,4 @@
-﻿# Build & Release Artifacts
+# Build & Release Artifacts
 build/
 build-cmake/
 *.o
@@ -38,3 +38,10 @@ __pycache__/
 Thumbs.db
 .vscode/
 
+# Generated CMake build trees
+/build-uefi/
+/build-x64/
+/cb/
+**/CMakeFiles/
+**/CMakeCache.txt
+**/cmake_install.cmake
