@@ -6,7 +6,16 @@ set(DESKTOP_ELF "${BUILD_DIR}/desktop.elf")
 
 file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/disk/efi/boot" "${CMAKE_SOURCE_DIR}/disk/sys/icons" "${CMAKE_SOURCE_DIR}/disk/bin" "${CMAKE_SOURCE_DIR}/disk/user" "${CMAKE_SOURCE_DIR}/disk/tmp" "${BUILD_DIR}")
 
-set(COMMON_C_FLAGS ${SONION_TARGET_FLAGS} -O2 -ffast-math -ffreestanding -fno-stack-protector -mno-stack-arg-probe -fno-asynchronous-unwind-tables -fno-unwind-tables -mno-red-zone -mno-avx -fno-tree-loop-distribute-patterns)
+set(COMMON_C_FLAGS
+    ${SONION_TARGET_FLAGS}
+    -O2 -ffast-math -ffreestanding -fno-stack-protector
+    -mno-stack-arg-probe -fno-asynchronous-unwind-tables
+    -fno-unwind-tables -mno-red-zone -mno-avx
+)
+
+if(SONION_COMPILER STREQUAL "gcc")
+    list(APPEND COMMON_C_FLAGS -fno-tree-loop-distribute-patterns)
+endif()
 set(LINK_FUSE_FLAG "")
 if(SONION_USE_LLD)
     set(LINK_FUSE_FLAG "-fuse-ld=lld")

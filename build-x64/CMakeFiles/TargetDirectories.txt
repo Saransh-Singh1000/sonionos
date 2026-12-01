@@ -1,0 +1,10 @@
+/data/data/com.termux/files/home/os/sonionos/build-x64/CMakeFiles/sonion_logo.dir
+/data/data/com.termux/files/home/os/sonionos/build-x64/CMakeFiles/sonion_init_objs.dir
+/data/data/com.termux/files/home/os/sonionos/build-x64/CMakeFiles/sonion_init.dir
+/data/data/com.termux/files/home/os/sonionos/build-x64/CMakeFiles/sonion_desktop_objs.dir
+/data/data/com.termux/files/home/os/sonionos/build-x64/CMakeFiles/sonion_desktop.dir
+/data/data/com.termux/files/home/os/sonionos/build-x64/CMakeFiles/sonion_uefi_objs.dir
+/data/data/com.termux/files/home/os/sonionos/build-x64/CMakeFiles/x86_64_uefi.dir
+/data/data/com.termux/files/home/os/sonionos/build-x64/CMakeFiles/sonionos_all.dir
+/data/data/com.termux/files/home/os/sonionos/build-x64/CMakeFiles/edit_cache.dir
+/data/data/com.termux/files/home/os/sonionos/build-x64/CMakeFiles/rebuild_cache.dir

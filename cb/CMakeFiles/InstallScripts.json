@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/data/data/com.termux/files/home/os/sonionos/cb/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

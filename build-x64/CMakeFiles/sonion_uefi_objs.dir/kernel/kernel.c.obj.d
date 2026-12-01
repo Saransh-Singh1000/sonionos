@@ -1,0 +1,21 @@
+CMakeFiles/sonion_uefi_objs.dir/kernel/kernel.c.obj: \
+  /data/data/com.termux/files/home/os/sonionos/kernel/kernel.c \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/arch/vmm.h \
+  /data/data/com.termux/files/usr/lib/clang/21/include/stdint.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/drivers/battery.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/drivers/audio.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/libc/stddef.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/libc/string.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/bootinfo.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/drivers/acpi.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/pat.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/arch/gdt.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/arch/paging.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/arch/syscall.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/panic.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/console.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/splash.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/kbd_events.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/sched.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/blockdev.h \
+  /data/data/com.termux/files/home/os/sonionos/kernel/include/fs/fat32.h

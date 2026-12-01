@@ -7,6 +7,7 @@
 #include "usyscall.h"
 #include <stdio.h>
 #include <string.h>
+#include <img.h>
 
 static BootInfo *d_info;
 static int mouse_x, mouse_y, previous_click;
@@ -16,6 +17,8 @@ static int switcher_cx = -58, switcher_alpha = 105;
 static SonionWindow *sys_win = 0;
 static SonionWindow *files_win = 0;
 static SonionWindow *set_win = 0;
+static Image terminal_icon;
+static int terminal_icon_loaded = 0;
 
 static int inside(int x, int y, int rx, int ry, int rw, int rh) {
     return x >= rx && y >= ry && x < rx + rw && y < ry + rh;
@@ -111,6 +114,9 @@ static void draw_scene(void) {
         if (x + 40 >= dx + dw) break;
         gfx_fill_rect(x, dy + 8, 40, 40, colors[i]);
         gfx_rect(x, dy + 8, 40, 40, 0x00E2E8F0);
+        if (i == 0 && terminal_icon_loaded)
+            gfx_draw_image(terminal_icon.pixels, terminal_icon.width,
+                           terminal_icon.height, x + 4, dy + 12, 32, 32);
     }
     draw_open_apps();
 }
@@ -123,6 +129,8 @@ void desktop_init(BootInfo *info, uint32_t *backbuf) {
     if (!info || !backbuf || !info->width || !info->height) return;
     d_info = info;
     gfx_init(info, backbuf);
+    if (img_load("/sys/icons/terminal.png", &terminal_icon))
+        terminal_icon_loaded = 1;
     mouse_x = (int)info->width / 2;
     mouse_y = (int)info->height / 2;
     draw_scene();
