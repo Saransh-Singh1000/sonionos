@@ -1,0 +1,3 @@
+#pragma once
+#define SONION_DEFAULT_TZ_OFFSET 19800
+#define SONION_DEFAULT_TZ_NAME "IST"

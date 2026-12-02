@@ -12,6 +12,8 @@ extern void kheap_stats(size_t *total_b, size_t *used_b, size_t *free_b, size_t 
 #include <string.h>
 #include <setjmp.h>
 #include <time.h>
+extern void rtc_set_timezone(int offset_sec, const char *name);
+extern int rtc_get_timezone(char *name_out, size_t max_len);
 #include "console.h"
 #include "blockdev.h"
 #include "fs/fat32.h"
@@ -135,6 +137,7 @@ static int dev_open_path(const char *p) {
         if (strcmp(n, "video/ctl") == 0) return 111;
         if (strcmp(n, "input/ctl") == 0) return 112;
         if (strcmp(n, "power/ctl") == 0) return 113;
+        if (strcmp(n, "rtc/ctl") == 0) return 114;
     }
     return -1;
 }
@@ -263,6 +266,13 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
                 strcat(msg, " rate=48000 ch=2 bits=16\n");
                 return (uint64_t)dev_copy_str((void *)a2, (size_t)a3, msg);
             }
+            if ((int)a1 == 114) {
+                char tz[16], msg[64] = "tz=";
+                int off = rtc_get_timezone(tz, sizeof(tz));
+                strcat(msg, tz); strcat(msg, off >= 0 ? " offset=+" : " offset=");
+                char nb[16]; dev_u32_str((uint32_t)(off >= 0 ? off : -off), nb); strcat(msg, nb); strcat(msg, "s\n");
+                return (uint64_t)dev_copy_str((void *)a2, (size_t)a3, msg);
+            }
             if ((int)a1 == 111) {
                 SonionSysInfo *si = (SonionSysInfo *)(uintptr_t)SYSINFO_PAGE_ADDR;
                 char nb[16], msg[64] = "width=";
@@ -380,6 +390,13 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
             if ((int)a1 == 110) {
                 char msg[96] = "backend="; strcat(msg, audio_backend_name());
                 strcat(msg, " rate=48000 ch=2 bits=16\n");
+                return (uint64_t)dev_copy_str((void *)a2, (size_t)a3, msg);
+            }
+            if ((int)a1 == 114) {
+                char tz[16], msg[64] = "tz=";
+                int off = rtc_get_timezone(tz, sizeof(tz));
+                strcat(msg, tz); strcat(msg, off >= 0 ? " offset=+" : " offset=");
+                char nb[16]; dev_u32_str((uint32_t)(off >= 0 ? off : -off), nb); strcat(msg, nb); strcat(msg, "s\n");
                 return (uint64_t)dev_copy_str((void *)a2, (size_t)a3, msg);
             }
             if ((int)a1 == 111) {
@@ -536,6 +553,15 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
         case 34: { /* SYS_KEY_EVENT: pop Key-Down / Key-Up event */
             if (!user_ptr_ok((void *)a1, sizeof(KeyEvent))) return (uint64_t)-14;
             return (uint64_t)kbd_pop_event((KeyEvent *)a1);
+        }
+        case 36: { /* SYS_TIMEZONE: a1=1 set(offset_sec, name), a1=2 get(name_out, max_len) */
+            if (a1 == 1) {
+                const char *nm = (a2 && user_ptr_ok((void *)a3, 1)) ? (const char *)(uintptr_t)a3 : 0;
+                rtc_set_timezone((int)a2, nm);
+                return 0;
+            }
+            char *out = (a2 && a3 > 0 && user_ptr_ok((void *)a2, (size_t)a3)) ? (char *)(uintptr_t)a2 : 0;
+            return (uint64_t)(int64_t)rtc_get_timezone(out, (size_t)a3);
         }
         default:
             return (uint64_t)-1LL;

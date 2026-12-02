@@ -226,6 +226,7 @@ void bios_entry(VesaModeInfo *vesa) {
     info.height      = h;
     info.pitch       = p;
     info.acpi_rsdp   = bios_find_rsdp();
+    info.tz_offset_sec = 0; info.tz_valid = 0;
     info.poll_input  = bios_poll_input;
     info.sleep_ms    = bios_sleep_ms;
     info.reboot      = bios_reboot;

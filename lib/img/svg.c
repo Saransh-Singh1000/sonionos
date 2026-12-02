@@ -3,11 +3,12 @@
 #include <string.h>
 #include <math.h>
 
-#define MAX_POLY_PTS 512
+#define MAX_POLY_PTS 2048
 typedef struct { float x, y; } Pt2;
 typedef struct {
     uint32_t *px; int w, h;
-    float vx, vy, vw, vh, sx, sy, tx, ty, gsx, gsy;
+    float vx, vy, vw, vh, sx, sy;
+    float ma, mb, mc, md, me, mf;
     uint32_t stroke_col, fill_col;
     int has_stroke, has_fill;
     float stroke_w;
@@ -69,8 +70,8 @@ static int find_attr(const char *tag, const char *end, const char *attr, char *o
     }
     return 0;
 }
-static float map_x(const SvgCtx *c, float x) { return ((x * c->gsx + c->tx) - c->vx) * c->sx; }
-static float map_y(const SvgCtx *c, float y) { return ((y * c->gsy + c->ty) - c->vy) * c->sy; }
+static float map_x(const SvgCtx *c, float x, float y) { return ((c->ma * x + c->mc * y + c->me) - c->vx) * c->sx; }
+static float map_y(const SvgCtx *c, float x, float y) { return ((c->mb * x + c->md * y + c->mf) - c->vy) * c->sy; }
 static void plot_aa(SvgCtx *c, int x, int y, uint32_t col, float cov) {
     if (x < 0 || y < 0 || x >= c->w || y >= c->h || cov <= 0.0f) return;
     if (cov > 1.0f) cov = 1.0f;
@@ -84,8 +85,8 @@ static void plot_aa(SvgCtx *c, int x, int y, uint32_t col, float cov) {
     c->px[y * c->w + x] = ((sa + ((da * ia) >> 8)) << 24) | (r << 16) | (g << 8) | b;
 }
 static void draw_line_aa(SvgCtx *c, float x0, float y0, float x1, float y1, uint32_t col, float sw) {
-    float px0 = map_x(c, x0), py0 = map_y(c, y0), px1 = map_x(c, x1), py1 = map_y(c, y1);
-    float rad = 0.5f * sw * c->sx * c->gsx; if (rad < 0.65f) rad = 0.65f;
+    float px0 = map_x(c, x0, y0), py0 = map_y(c, x0, y0), px1 = map_x(c, x1, y1), py1 = map_y(c, x1, y1);
+    float mscale = sqrtf(fabsf(c->ma * c->md - c->mb * c->mc)); if (mscale < 1e-4f) mscale = 1.0f; float rad = 0.5f * sw * c->sx * mscale; if (rad < 0.65f) rad = 0.65f;
     int minx = (int)((px0 < px1 ? px0 : px1) - rad - 2), maxx = (int)((px0 > px1 ? px0 : px1) + rad + 2);
     int miny = (int)((py0 < py1 ? py0 : py1) - rad - 2), maxy = (int)((py0 > py1 ? py0 : py1) + rad + 2);
     float dx = px1 - px0, dy = py1 - py0, len2 = dx * dx + dy * dy;
@@ -98,29 +99,42 @@ static void draw_line_aa(SvgCtx *c, float x0, float y0, float x1, float y1, uint
         if (cov > 0.0f) plot_aa(c, x, y, col, cov);
     }
 }
-static void fill_poly_svg(SvgCtx *c, const Pt2 *pts, int n, uint32_t col) {
-    if (n < 3) return;
+static void fill_subpaths_svg(SvgCtx *c, const Pt2 *pts, const int *starts, const int *counts, int nsub, uint32_t col) {
+    int total = 0; for (int s = 0; s < nsub; s++) total += counts[s];
+    if (total < 3) return;
     float miny = 1e9f, maxy = -1e9f;
-    for (int i = 0; i < n; i++) { float py = map_y(c, pts[i].y); if (py < miny) miny = py; if (py > maxy) maxy = py; }
+    for (int s = 0; s < nsub; s++) for (int i = 0; i < counts[s]; i++) {
+        float py = map_y(c, pts[starts[s] + i].x, pts[starts[s] + i].y); if (py < miny) miny = py; if (py > maxy) maxy = py;
+    }
     int y0 = (int)miny, y1 = (int)maxy + 1;
     if (y0 < 0) y0 = 0; if (y1 >= c->h) y1 = c->h - 1;
-    float xs[128];
+    float xs[256];
     for (int y = y0; y <= y1; y++) {
-        float sy = (float)y + 0.5f; int cnt = 0;
-        for (int i = 0, j = n - 1; i < n && cnt < 128; j = i++) {
-            float ay = map_y(c, pts[j].y), by = map_y(c, pts[i].y);
-            if ((ay <= sy && by > sy) || (by <= sy && ay > sy)) {
-                float ax = map_x(c, pts[j].x), bx = map_x(c, pts[i].x);
-                xs[cnt++] = ax + (sy - ay) * (bx - ax) / (by - ay);
+        for (int sub = 0; sub < 4; sub++) {
+            float sy = (float)y + ((float)sub + 0.5f) * 0.25f; int cnt = 0;
+            for (int s = 0; s < nsub; s++) {
+                int st = starts[s], n = counts[s]; if (n < 3) continue;
+                for (int i = 0, j = n - 1; i < n && cnt < 256; j = i++) {
+                    float ay = map_y(c, pts[st + j].x, pts[st + j].y), by = map_y(c, pts[st + i].x, pts[st + i].y);
+                    if ((ay <= sy && by > sy) || (by <= sy && ay > sy)) {
+                        float ax = map_x(c, pts[st + j].x, pts[st + j].y), bx = map_x(c, pts[st + i].x, pts[st + i].y);
+                        xs[cnt++] = ax + (sy - ay) * (bx - ax) / (by - ay);
+                    }
+                }
             }
-        }
-        for (int i = 1; i < cnt; i++) { float v = xs[i]; int k = i - 1; while (k >= 0 && xs[k] > v) { xs[k + 1] = xs[k]; k--; } xs[k + 1] = v; }
-        for (int i = 0; i + 1 < cnt; i += 2) {
-            int x0 = (int)(xs[i] + 0.5f), x1 = (int)(xs[i + 1] + 0.5f);
-            for (int x = x0; x < x1; x++) plot_aa(c, x, y, col, 1.0f);
+            for (int i = 1; i < cnt; i++) { float v = xs[i]; int k = i - 1; while (k >= 0 && xs[k] > v) { xs[k + 1] = xs[k]; k--; } xs[k + 1] = v; }
+            for (int i = 0; i + 1 < cnt; i += 2) {
+                float fx0 = xs[i], fx1 = xs[i + 1];
+                int ix0 = (int)fx0, ix1 = (int)fx1;
+                if (ix0 == ix1) { plot_aa(c, ix0, y, col, (fx1 - fx0) * 0.25f); continue; }
+                plot_aa(c, ix0, y, col, ((float)(ix0 + 1) - fx0) * 0.25f);
+                for (int x = ix0 + 1; x < ix1; x++) plot_aa(c, x, y, col, 0.25f);
+                plot_aa(c, ix1, y, col, (fx1 - (float)ix1) * 0.25f);
+            }
         }
     }
 }
+static void fill_poly_svg(SvgCtx *c, const Pt2 *pts, int n, uint32_t col) { int st = 0; fill_subpaths_svg(c, pts, &st, &n, 1, col); }
 static void draw_ellipse_svg(SvgCtx *c, float cx, float cy, float rx, float ry, int fill, uint32_t fc, int stroke, uint32_t sc, float sw) {
     Pt2 pts[48];
     for (int i = 0; i < 48; i++) { float a = (float)i * 6.2831853f / 48.0f; pts[i].x = cx + cosf(a) * rx; pts[i].y = cy + sinf(a) * ry; }
@@ -147,7 +161,7 @@ static void emit_arc(SvgCtx *c, Pt2 *poly, int *pn, float x0, float y0, float rx
     float ux = (x1p - cxp) / rx, uy = (y1p - cyp) / ry, vx = (-x1p - cxp) / rx, vy = (-y1p - cyp) / ry;
     float t1 = atan2f(uy, ux), dt = atan2f(ux * vy - uy * vx, ux * vx + uy * vy);
     if (!fs && dt > 0.0f) dt -= 6.2831853f; else if (fs && dt < 0.0f) dt += 6.2831853f;
-    int steps = (int)(fabsf(dt) * 10.0f) + 8; if (steps > 48) steps = 48;
+    int steps = (int)(fabsf(dt) * 20.0f) + 24; if (steps > 96) steps = 96;
     float px = x0, py = y0;
     for (int i = 1; i <= steps; i++) {
         float a = t1 + dt * (float)i / (float)steps, ca = cosf(a) * rx, sa = sinf(a) * ry;
@@ -159,15 +173,15 @@ static void emit_arc(SvgCtx *c, Pt2 *poly, int *pn, float x0, float y0, float rx
 }
 static void draw_path_svg(SvgCtx *c, const char *d, int do_fill, uint32_t fc, int do_st, uint32_t sc, float sw) {
     const char *p = d; char cmd = 0, prev_u = 0; float cx = 0, cy = 0, sx = 0, sy = 0, bx = 0, by = 0;
-    Pt2 poly[MAX_POLY_PTS]; int pn = 0;
+    Pt2 poly[MAX_POLY_PTS]; int pn = 0, starts[32], counts[32], nsub = 0; starts[0] = 0;
     while (*p) {
         while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == ',') p++;
         if (!*p) break;
         if ((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z')) cmd = *p++;
         if (!cmd) break;
         int rel = (cmd >= 'a' && cmd <= 'z'); char u = rel ? (char)(cmd - 32) : cmd;
-        if (u == 'Z') { if (do_st) draw_line_aa(c, cx, cy, sx, sy, sc, sw); if (do_fill && pn >= 3) fill_poly_svg(c, poly, pn, fc); pn = 0; cx = sx; cy = sy; prev_u = 'Z'; cmd = 0; continue; }
-        if (u == 'M') { if (do_fill && pn >= 3) fill_poly_svg(c, poly, pn, fc); pn = 0; float x = svg_atof(p, &p), y = svg_atof(p, &p); if (rel) { x += cx; y += cy; } cx = sx = bx = x; cy = sy = by = y; if (pn < MAX_POLY_PTS) poly[pn++] = (Pt2){cx, cy}; cmd = rel ? 'l' : 'L'; prev_u = 'M'; continue; }
+        if (u == 'Z') { if (do_st) draw_line_aa(c, cx, cy, sx, sy, sc, sw); if (nsub < 32 && pn > starts[nsub]) { counts[nsub] = pn - starts[nsub]; nsub++; if (nsub < 32) starts[nsub] = pn; } cx = sx; cy = sy; prev_u = 'Z'; cmd = 0; continue; }
+        if (u == 'M') { if (nsub < 32 && pn > starts[nsub]) { counts[nsub] = pn - starts[nsub]; nsub++; if (nsub < 32) starts[nsub] = pn; } float x = svg_atof(p, &p), y = svg_atof(p, &p); if (rel) { x += cx; y += cy; } cx = sx = bx = x; cy = sy = by = y; if (pn < MAX_POLY_PTS) poly[pn++] = (Pt2){cx, cy}; cmd = rel ? 'l' : 'L'; prev_u = 'M'; continue; }
         while (has_num(p)) {
             if (u == 'L') { float x = svg_atof(p, &p), y = svg_atof(p, &p); if (rel) { x += cx; y += cy; } if (do_st) draw_line_aa(c, cx, cy, x, y, sc, sw); if (pn < MAX_POLY_PTS) poly[pn++] = (Pt2){x, y}; cx = bx = x; cy = by = y; }
             else if (u == 'H') { float x = svg_atof(p, &p); if (rel) x += cx; if (do_st) draw_line_aa(c, cx, cy, x, cy, sc, sw); if (pn < MAX_POLY_PTS) poly[pn++] = (Pt2){x, cy}; cx = bx = x; by = cy; }
@@ -196,7 +210,7 @@ static void draw_path_svg(SvgCtx *c, const char *d, int do_fill, uint32_t fc, in
             prev_u = u;
         }
     }
-    if (do_fill && pn >= 3) fill_poly_svg(c, poly, pn, fc);
+    if (nsub < 32 && pn > starts[nsub]) { counts[nsub] = pn - starts[nsub]; nsub++; } if (do_fill && nsub > 0) fill_subpaths_svg(c, poly, starts, counts, nsub, fc);
 }
 static void draw_poly_pts(SvgCtx *c, const char *s, int closed, int df, uint32_t fc, int ds, uint32_t sc, float sw) {
     Pt2 pts[MAX_POLY_PTS]; int n = 0;
@@ -210,14 +224,25 @@ static void apply_style(const char *tag, const char *end, SvgCtx *c) {
     if (find_attr(tag, end, "stroke", buf, sizeof(buf))) c->stroke_col = parse_color(buf, &c->has_stroke);
     if (find_attr(tag, end, "stroke-width", buf, sizeof(buf))) c->stroke_w = svg_atof(buf, 0);
     if (find_attr(tag, end, "transform", buf, sizeof(buf))) {
-        const char *tr = strstr(buf, "translate("); if (tr) { tr += 10; c->tx += svg_atof(tr, &tr); if (has_num(tr)) c->ty += svg_atof(tr, 0); }
-        const char *sc = strstr(buf, "scale("); if (sc) { sc += 6; float sx = svg_atof(sc, &sc); c->gsx *= sx; c->gsy *= has_num(sc) ? svg_atof(sc, 0) : sx; }
+        const char *mt = strstr(buf, "matrix(");
+        if (mt) {
+            mt += 7;
+            float a = svg_atof(mt, &mt), b = svg_atof(mt, &mt), cc = svg_atof(mt, &mt), d = svg_atof(mt, &mt), e = svg_atof(mt, &mt), f = svg_atof(mt, 0);
+            float na = c->ma*a + c->mc*b, nb = c->mb*a + c->md*b, nc = c->ma*cc + c->mc*d, nd = c->mb*cc + c->md*d, ne = c->ma*e + c->mc*f + c->me, nf = c->mb*e + c->md*f + c->mf;
+            c->ma = na; c->mb = nb; c->mc = nc; c->md = nd; c->me = ne; c->mf = nf;
+        }
+        const char *tr = strstr(buf, "translate(");
+        if (tr) { tr += 10; float tx = svg_atof(tr, &tr), ty = has_num(tr) ? svg_atof(tr, 0) : 0; c->me += c->ma*tx + c->mc*ty; c->mf += c->mb*tx + c->md*ty; }
+        const char *sc = strstr(buf, "scale(");
+        if (sc) { sc += 6; float sx = svg_atof(sc, &sc), sy = has_num(sc) ? svg_atof(sc, 0) : sx; c->ma *= sx; c->mb *= sx; c->mc *= sy; c->md *= sy; }
+        const char *rt = strstr(buf, "rotate(");
+        if (rt) { rt += 7; float ang = svg_atof(rt, 0) * 0.0174532925f, cs = cosf(ang), sn = sinf(ang); float na = c->ma*cs + c->mc*sn, nb = c->mb*cs + c->md*sn, nc = -c->ma*sn + c->mc*cs, nd = -c->mb*sn + c->md*cs; c->ma = na; c->mb = nb; c->mc = nc; c->md = nd; }
     }
 }
-int img_decode_svg(const uint8_t *buf, size_t len, int target_w, int target_h, Image *out) {
+static int img_decode_svg_raw(const uint8_t *buf, size_t len, int target_w, int target_h, Image *out) {
     if (!buf || !len || !out || target_w <= 0 || target_h <= 0) return 0;
     char *xml = (char *)malloc(len + 1); if (!xml) return 0; memcpy(xml, buf, len); xml[len] = 0;
-    SvgCtx base = {0}; base.w = target_w; base.h = target_h; base.vw = 24; base.vh = 24; base.gsx = base.gsy = 1.0f;
+    SvgCtx base = {0}; base.w = target_w; base.h = target_h; base.vw = 24; base.vh = 24; base.ma = base.md = 1.0f;
     base.fill_col = 0xFFF8FAFCU; base.has_fill = 1; base.stroke_col = 0xFFF8FAFCU; base.has_stroke = 0; base.stroke_w = 2.0f;
     base.px = (uint32_t *)malloc((size_t)target_w * (size_t)target_h * 4); if (!base.px) { free(xml); return 0; }
     memset(base.px, 0, (size_t)target_w * (size_t)target_h * 4);
@@ -241,8 +266,18 @@ int img_decode_svg(const uint8_t *buf, size_t len, int target_w, int target_h, I
                 float x = find_attr(lt, gt, "x", attr, 32) ? svg_atof(attr, 0) : 0, y = find_attr(lt, gt, "y", attr, 32) ? svg_atof(attr, 0) : 0;
                 float w = find_attr(lt, gt, "width", attr, 32) ? svg_atof(attr, 0) : 0, h = find_attr(lt, gt, "height", attr, 32) ? svg_atof(attr, 0) : 0;
                 float rx = find_attr(lt, gt, "rx", attr, 32) ? svg_atof(attr, 0) : (find_attr(lt, gt, "ry", attr, 32) ? svg_atof(attr, 0) : 0);
-                char pd[256]; snprintf(pd, sizeof(pd), "M%.2f %.2f H%.2f A%.2f %.2f 0 0 1 %.2f %.2f V%.2f A%.2f %.2f 0 0 1 %.2f %.2f H%.2f A%.2f %.2f 0 0 1 %.2f %.2f V%.2f A%.2f %.2f 0 0 1 %.2f %.2f Z", x+rx, y, x+w-rx, rx, rx, x+w, y+rx, y+h-rx, rx, rx, x+w-rx, y+h, x+rx, rx, rx, x, y+h-rx, y+rx, rx, rx, x+rx, y);
-                draw_path_svg(&c, pd, c.has_fill, c.fill_col, c.has_stroke, c.stroke_col, c.stroke_w);
+                if (rx > w * 0.5f) rx = w * 0.5f; if (rx > h * 0.5f) rx = h * 0.5f;
+                Pt2 rp[MAX_POLY_PTS]; int rn = 0, st = 0;
+                rp[rn++] = (Pt2){x + rx, y}; rp[rn++] = (Pt2){x + w - rx, y};
+                emit_arc(&c, rp, &rn, x + w - rx, y, rx, rx, 0, 0, 1, x + w, y + rx, c.has_stroke, c.stroke_col, c.stroke_w);
+                rp[rn++] = (Pt2){x + w, y + h - rx};
+                emit_arc(&c, rp, &rn, x + w, y + h - rx, rx, rx, 0, 0, 1, x + w - rx, y + h, c.has_stroke, c.stroke_col, c.stroke_w);
+                rp[rn++] = (Pt2){x + rx, y + h};
+                emit_arc(&c, rp, &rn, x + rx, y + h, rx, rx, 0, 0, 1, x, y + h - rx, c.has_stroke, c.stroke_col, c.stroke_w);
+                rp[rn++] = (Pt2){x, y + rx};
+                emit_arc(&c, rp, &rn, x, y + rx, rx, rx, 0, 0, 1, x + rx, y, c.has_stroke, c.stroke_col, c.stroke_w);
+                if (c.has_stroke) { draw_line_aa(&c, x+rx, y, x+w-rx, y, c.stroke_col, c.stroke_w); draw_line_aa(&c, x+w, y+rx, x+w, y+h-rx, c.stroke_col, c.stroke_w); draw_line_aa(&c, x+w-rx, y+h, x+rx, y+h, c.stroke_col, c.stroke_w); draw_line_aa(&c, x, y+h-rx, x, y+rx, c.stroke_col, c.stroke_w); }
+                if (c.has_fill && rn >= 3) fill_subpaths_svg(&c, rp, &st, &rn, 1, c.fill_col);
             } else if (strncmp(lt + 1, "line", 4) == 0) { float x1 = find_attr(lt, gt, "x1", attr, 32) ? svg_atof(attr, 0) : 0, y1 = find_attr(lt, gt, "y1", attr, 32) ? svg_atof(attr, 0) : 0, x2 = find_attr(lt, gt, "x2", attr, 32) ? svg_atof(attr, 0) : 0, y2 = find_attr(lt, gt, "y2", attr, 32) ? svg_atof(attr, 0) : 0; draw_line_aa(&c, x1, y1, x2, y2, c.stroke_col, c.stroke_w); }
             else if (strncmp(lt + 1, "polygon", 7) == 0 && find_attr(lt, gt, "points", attr, sizeof(attr))) draw_poly_pts(&c, attr, 1, c.has_fill, c.fill_col, c.has_stroke, c.stroke_col, c.stroke_w);
             else if (strncmp(lt + 1, "polyline", 8) == 0 && find_attr(lt, gt, "points", attr, sizeof(attr))) draw_poly_pts(&c, attr, 0, c.has_fill, c.fill_col, c.has_stroke, c.stroke_col, c.stroke_w);
@@ -250,4 +285,25 @@ int img_decode_svg(const uint8_t *buf, size_t len, int target_w, int target_h, I
         p = gt + 1;
     }
     free(xml); out->width = (uint32_t)target_w; out->height = (uint32_t)target_h; out->pixels = base.px; return 1;
+}
+int img_decode_svg(const uint8_t *buf, size_t len, int target_w, int target_h, Image *out) {
+    if (!buf || !len || !out || target_w <= 0 || target_h <= 0) return 0;
+    if (target_w > 128 || target_h > 128) return img_decode_svg_raw(buf, len, target_w, target_h, out);
+    Image hi = {0};
+    if (!img_decode_svg_raw(buf, len, target_w * 2, target_h * 2, &hi) || !hi.pixels) return 0;
+    uint32_t *dst = (uint32_t *)malloc((size_t)target_w * (size_t)target_h * 4);
+    if (!dst) { img_free(&hi); return 0; }
+    int hw = target_w * 2;
+    for (int y = 0; y < target_h; y++) for (int x = 0; x < target_w; x++) {
+        uint32_t p0 = hi.pixels[(y*2)*hw + x*2], p1 = hi.pixels[(y*2)*hw + x*2+1];
+        uint32_t p2 = hi.pixels[(y*2+1)*hw + x*2], p3 = hi.pixels[(y*2+1)*hw + x*2+1];
+        uint32_t a0 = p0>>24, a1 = p1>>24, a2 = p2>>24, a3 = p3>>24, asum = a0 + a1 + a2 + a3;
+        if (asum == 0) { dst[y*target_w + x] = 0; continue; }
+        uint32_t r = (((p0>>16)&0xFF)*a0 + ((p1>>16)&0xFF)*a1 + ((p2>>16)&0xFF)*a2 + ((p3>>16)&0xFF)*a3) / asum;
+        uint32_t g = (((p0>>8)&0xFF)*a0  + ((p1>>8)&0xFF)*a1  + ((p2>>8)&0xFF)*a2  + ((p3>>8)&0xFF)*a3)  / asum;
+        uint32_t b = ((p0&0xFF)*a0       + (p1&0xFF)*a1       + (p2&0xFF)*a2       + (p3&0xFF)*a3)       / asum;
+        uint32_t avg = asum / 4; avg = avg + ((255 - avg) * avg) / 380; if (avg > 255) avg = 255; dst[y*target_w + x] = (avg << 24) | (r << 16) | (g << 8) | b;
+    }
+    img_free(&hi); out->width = (uint32_t)target_w; out->height = (uint32_t)target_h; out->pixels = dst;
+    return 1;
 }

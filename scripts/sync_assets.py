@@ -37,4 +37,12 @@ for wp in ("wallpaper.png", "wallpaper.svg"):
     elif os.path.isfile(dst):
         os.remove(dst)
 
+from datetime import datetime
+now_local = datetime.now().astimezone()
+tz_off = int(now_local.utcoffset().total_seconds()) if now_local.utcoffset() else 0
+raw_tz = now_local.tzname() or "UTC"
+tz_abbr = "".join(w[0] for w in raw_tz.split() if w)[:8] if " " in raw_tz else raw_tz[:8]
+os.makedirs("kernel/include", exist_ok=True)
+with open("kernel/include/host_tz.h", "w", newline="\n") as hf:
+    hf.write(f"#pragma once\n#define SONION_DEFAULT_TZ_OFFSET {tz_off}\n#define SONION_DEFAULT_TZ_NAME \"{tz_abbr}\"\n")
 print(f"[ASSETS] Synced icons, {len(found)} fonts ({', '.join(sorted(found.keys()))}), and wallpaper -> disk/system/")

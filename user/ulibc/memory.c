@@ -79,3 +79,17 @@ void *realloc(void *ptr, size_t size) {
 }
 
 
+
+void sonion_ui_mem(size_t *used_out, size_t *free_out, size_t *total_out) {
+    size_t used = 0, avail = 0;
+    uheap_init();
+    BlockHdr *cur = uheap_head;
+    while (cur) {
+        if (cur->free) avail += cur->size;
+        else used += cur->size;
+        cur = cur->next;
+    }
+    if (used_out) *used_out = used;
+    if (free_out) *free_out = avail;
+    if (total_out) *total_out = used + avail;
+}

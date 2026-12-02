@@ -1,6 +1,7 @@
 #include <time.h>
 #include <stdio.h>
 #include <string.h>
+#include "host_tz.h"
 
 static inline void cmos_outb(uint16_t p, uint8_t v) {
     __asm__ volatile ("outb %0, %1" : : "a"(v), "Nd"(p));
@@ -60,15 +61,29 @@ time_t mktime(struct tm *tm) {
     return (time_t)(days * 86400LL + tm->tm_hour * 3600LL + tm->tm_min * 60LL + tm->tm_sec);
 }
 
+static int  g_tz_offset_sec = SONION_DEFAULT_TZ_OFFSET;
+static char g_tz_name[16] = SONION_DEFAULT_TZ_NAME;
+
+void rtc_set_timezone(int offset_sec, const char *name) {
+    g_tz_offset_sec = offset_sec;
+    if (name && *name) { strncpy(g_tz_name, name, 15); g_tz_name[15] = 0; }
+}
+int rtc_get_timezone(char *name_out, size_t max_len) {
+    if (name_out && max_len > 0) { strncpy(name_out, g_tz_name, max_len - 1); name_out[max_len - 1] = 0; }
+    return g_tz_offset_sec;
+}
+
 time_t time(time_t *timer) {
-    while (rtc_read(0x0A) & 0x80) __asm__ volatile ("pause");
-    uint8_t sec  = rtc_read(0x00);
-    uint8_t min  = rtc_read(0x02);
-    uint8_t hour = rtc_read(0x04);
-    uint8_t day  = rtc_read(0x07);
-    uint8_t mon  = rtc_read(0x08);
-    uint8_t year = rtc_read(0x09);
-    uint8_t regb = rtc_read(0x0B);
+    uint8_t sec, min, hour, day, mon, year, regb, s2, m2, h2, d2, mo2, y2;
+    do {
+        while (rtc_read(0x0A) & 0x80) __asm__ volatile ("pause");
+        sec = rtc_read(0x00); min = rtc_read(0x02); hour = rtc_read(0x04);
+        day = rtc_read(0x07); mon = rtc_read(0x08); year = rtc_read(0x09);
+        while (rtc_read(0x0A) & 0x80) __asm__ volatile ("pause");
+        s2 = rtc_read(0x00); m2 = rtc_read(0x02); h2 = rtc_read(0x04);
+        d2 = rtc_read(0x07); mo2 = rtc_read(0x08); y2 = rtc_read(0x09);
+    } while (sec != s2 || min != m2 || hour != h2 || day != d2 || mon != mo2 || year != y2);
+    regb = rtc_read(0x0B);
 
     if (!(regb & 0x04)) {
         sec  = bcd_to_bin(sec);
@@ -138,6 +153,6 @@ struct tm *gmtime(const time_t *timer) {
     return &static_tm;
 }
 
-struct tm *localtime(const time_t *timer) { return gmtime(timer); }
+struct tm *localtime(const time_t *timer) { if (!timer) return 0; time_t loc = *timer + (time_t)g_tz_offset_sec; return gmtime(&loc); }
 
 

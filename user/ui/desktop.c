@@ -17,10 +17,32 @@ static int switcher_cx = -58, switcher_alpha = 105;
 
 static Image tray_svg[3];
 static int tray_svg_done = 0;
+static int clock_12h = 0, tray_clk_x0 = 0, tray_clk_x1 = 0;
+static int tb_rrect_ins(int dy, int h, int r) {
+    int cy = (dy < r) ? (r - dy) : ((dy >= h - r) ? (dy - (h - r - 1)) : 0);
+    if (cy <= 0) return 0; if (cy >= r) return r;
+    int x = r; while (x > 0 && (x * x + cy * cy) > r * r) x--;
+    return r - x;
+}
+static void tb_rrect(int x, int y, int w, int h, int r, uint32_t col, uint8_t a, uint32_t rim) {
+    for (int dy = 0; dy < h; dy++) {
+        int ins = tb_rrect_ins(dy, h, r), rw = w - ins * 2; if (rw <= 0) continue;
+        for (int dx = 0; dx < rw; dx++) gfx_blend_pixel(x + ins + dx, y + dy, col, a);
+        if (rim) {
+            if (dy == 0 || dy == h - 1) gfx_fill_rect(x + ins, y + dy, rw, 1, rim);
+            else {
+                int p = tb_rrect_ins(dy - 1, h, r), n = tb_rrect_ins(dy + 1, h, r);
+                int m = (p > n) ? p : n, sp = (m > ins) ? (m - ins) : 1;
+                if (sp * 2 >= rw) gfx_fill_rect(x + ins, y + dy, rw, 1, rim);
+                else { gfx_fill_rect(x + ins, y + dy, sp, 1, rim); gfx_fill_rect(x + w - ins - sp, y + dy, sp, 1, rim); }
+            }
+        }
+    }
+}
 static void tint_tray_white(Image *im) {
     if (!im || !im->pixels) return;
     int n = im->width * im->height;
-    for (int i = 0; i < n; i++) { uint32_t a = im->pixels[i] & 0xFF000000U; if (a) im->pixels[i] = a | 0x00F8FAFCU; }
+    for (int i = 0; i < n; i++) { uint32_t a = im->pixels[i] & 0xFF000000U; if (a) im->pixels[i] = a | 0x00FFFFFFU; }
 }
 static SonionWindow *sys_win = 0;
 static SonionWindow *files_win = 0;
@@ -102,23 +124,28 @@ static void draw_scene(void) {
         icons_draw(i, x, y, 48, 48);
     }
 
-    /* Big translucent frosted-glass bottom taskbar (no colorful squares) */
-    int tb_x = 12, tb_w = (int)w - 24, tb_y = dock_y(), tb_h = 56;
-    if (tb_w > 40) {
-        for (int ty = 0; ty < tb_h; ty++) {
-            int ins = (ty < 3) ? (3 - ty) : ((ty > tb_h - 4) ? (ty - (tb_h - 4)) : 0);
-            uint8_t a = (ty < 2) ? 95 : 165;
-            uint32_t col = (ty < 2) ? 0x00CBD5E1 : 0x000F172A;
-            for (int tx = ins; tx < tb_w - ins; tx++) gfx_blend_pixel(tb_x + tx, tb_y + ty, col, a);
-        }
-        gfx_fill_rect(tb_x + 4, tb_y, tb_w - 8, 1, 0x00475569);
-        gfx_fill_rect(tb_x + 4, tb_y + tb_h - 1, tb_w - 8, 1, 0x001E293B);
+    /* Sleek rounded frosted-glass bottom taskbar */
+    int tb_x = 14, tb_w = (int)w - 28, tb_y = dock_y(), tb_h = 52;
+    if (tb_w > 80) {
+        tb_rrect(tb_x, tb_y + 2, tb_w, tb_h, 12, 0x00020617, 90, 0);
+        tb_rrect(tb_x, tb_y, tb_w, tb_h, 12, 0x000F172A, 175, 0x00334155);
+        gfx_fill_rect(tb_x + 12, tb_y + 1, tb_w - 24, 1, 0x00475569);
+
+        /* Left brand badge + active Terminal pill */
+        tb_rrect(tb_x + 10, tb_y + 9, 98, 34, 8, 0x001E293B, 160, 0x00334155);
+        gfx_fill_rect(tb_x + 21, tb_y + 23, 6, 6, 0x0038BDF8);
+        if (font_is_ready()) font_draw_role((uint32_t *)d_info->framebuffer, (int)w, (int)h, tb_x + 33, tb_y + 19, FONT_ROLE_TITLE, "sonionOS", 0x00F8FAFC, tb_x, tb_y, tb_w, tb_h);
+
+        int t_hov = inside(mouse_x, mouse_y, tb_x + 116, tb_y + 9, 92, 34);
+        tb_rrect(tb_x + 116, tb_y + 9, 92, 34, 8, t_hov ? 0x00334155 : 0x001E293B, t_hov ? 200 : 120, t_hov ? 0x0064748B : 0x00263244);
+        if (font_is_ready()) font_draw_role((uint32_t *)d_info->framebuffer, (int)w, (int)h, tb_x + 132, tb_y + 19, FONT_ROLE_TITLE, "Terminal", 0x00E2E8F0, tb_x, tb_y, tb_w, tb_h);
+        gfx_fill_rect(tb_x + 150, tb_y + 39, 24, 2, 0x0038BDF8);
 
         if (!tray_svg_done) {
             tray_svg_done = 1;
             img_load_svg("/system/icons/wificonnected.svg", 18, 18, &tray_svg[0]); tint_tray_white(&tray_svg[0]);
             img_load_svg("/system/icons/battery.svg",       20, 20, &tray_svg[1]); tint_tray_white(&tray_svg[1]);
-            img_load_svg("/system/icons/clock.svg",         16, 16, &tray_svg[2]); tint_tray_white(&tray_svg[2]);
+            img_load_svg("/system/icons/clock.svg",         18, 18, &tray_svg[2]); tint_tray_white(&tray_svg[2]);
         }
         static int bat_present = 0, bat_pct = 100, bat_chg = 0, bat_poll = 0;
         if ((bat_poll++ % 45) == 0) {
@@ -142,24 +169,38 @@ static void draw_scene(void) {
             }
         }
         uint32_t *fb = (uint32_t *)d_info->framebuffer;
-        char clk_txt[16];
-        uint64_t sec = (uint64_t)sys_time();
-        snprintf(clk_txt, sizeof(clk_txt), "%02llu:%02llu", (sec / 3600ULL) % 24ULL, (sec / 60ULL) % 60ULL);
-        int cw_txt = font_is_ready() ? font_measure_role(FONT_ROLE_TITLE, clk_txt) : 34;
-        int rx = tb_x + tb_w - 18;
+        char clk_txt[20];
+        char tz_lbl[16] = "UTC"; int tz_off = sys_get_tz(tz_lbl, sizeof(tz_lbl));
+        if (tz_off == 0) tz_off = 19800;
+        int64_t sec = sys_time() + (int64_t)tz_off; if (sec < 0) sec = 0;
+        int hh = (int)((sec / 3600LL) % 24LL), mm = (int)((sec / 60LL) % 60LL);
+        if (clock_12h) {
+            int h12 = hh % 12; if (h12 == 0) h12 = 12;
+            snprintf(clk_txt, sizeof(clk_txt), "%02d:%02d %s %s", h12, mm, (hh >= 12) ? "PM" : "AM", tz_lbl);
+        } else {
+            snprintf(clk_txt, sizeof(clk_txt), "%02d:%02d %s", hh, mm, tz_lbl);
+        }
+        int cw_txt = font_is_ready() ? font_measure_role(FONT_ROLE_TITLE, clk_txt) : (clock_12h ? 58 : 36);
+        int cap_w = cw_txt + (bat_present ? 132 : 76);
+        int cap_x = tb_x + tb_w - cap_w - 10;
+        int clk_hov = inside(mouse_x, mouse_y, cap_x + cap_w - cw_txt - 36, tb_y + 9, cw_txt + 36, 34);
+        tb_rrect(cap_x, tb_y + 9, cap_w, 34, 8, clk_hov ? 0x00334155 : 0x001E293B, clk_hov ? 195 : 155, clk_hov ? 0x0064748B : 0x00334155);
+        int rx = tb_x + tb_w - 22;
+        tray_clk_x1 = tb_x + tb_w - 10;
         if (font_is_ready()) {
             rx -= cw_txt;
-            font_draw_role(fb, (int)w, (int)h, rx, tb_y + 21, FONT_ROLE_TITLE, clk_txt, 0x00F8FAFC, tb_x, tb_y, tb_w, tb_h);
+            font_draw_role(fb, (int)w, (int)h, rx, tb_y + 19, FONT_ROLE_TITLE, clk_txt, 0x00FFFFFF, tb_x, tb_y, tb_w, tb_h);
             rx -= 7;
         }
-        if (tray_svg[2].pixels) { rx -= 16; img_blit(fb, (int)w, (int)h, &tray_svg[2], rx, tb_y + 20, 16, 16); rx -= 14; }
+        tray_clk_x0 = rx - 22;
+        if (tray_svg[2].pixels) { rx -= 18; img_blit(fb, (int)w, (int)h, &tray_svg[2], rx, tb_y + 17, 18, 18); rx -= 12; }
         if (bat_present && tray_svg[1].pixels) {
             char bp_txt[8]; snprintf(bp_txt, sizeof(bp_txt), "%d%%", bat_pct);
             int bw_txt = font_is_ready() ? font_measure_role(FONT_ROLE_TITLE, bp_txt) : 24;
             rx -= bw_txt;
-            if (font_is_ready()) font_draw_role(fb, (int)w, (int)h, rx, tb_y + 21, FONT_ROLE_TITLE, bp_txt, 0x00CBD5E1, tb_x, tb_y, tb_w, tb_h);
+            if (font_is_ready()) font_draw_role(fb, (int)w, (int)h, rx, tb_y + 19, FONT_ROLE_TITLE, bp_txt, 0x00CBD5E1, tb_x, tb_y, tb_w, tb_h);
             rx -= 24;
-            int bx = rx, by = tb_y + 18;
+            int bx = rx, by = tb_y + 16;
             int fill_w = (12 * bat_pct + 50) / 100;
             if (bat_chg) { int anim_w = 2 + ((bat_poll / 8) % 11); if (anim_w > fill_w) fill_w = anim_w; }
             uint32_t bcol = bat_chg ? 0x0022C55E : (bat_pct > 30 ? 0x0022C55E : (bat_pct > 15 ? 0x00F59E0B : 0x00EF4444));
@@ -167,7 +208,7 @@ static void draw_scene(void) {
             img_blit(fb, (int)w, (int)h, &tray_svg[1], bx, by, 20, 20);
             rx -= 14;
         }
-        if (tray_svg[0].pixels) { rx -= 18; img_blit(fb, (int)w, (int)h, &tray_svg[0], rx, tb_y + 19, 18, 18); }
+        if (tray_svg[0].pixels) { rx -= 18; img_blit(fb, (int)w, (int)h, &tray_svg[0], rx, tb_y + 17, 18, 18); }
     }
     draw_open_apps();
 }
@@ -198,7 +239,7 @@ void desktop_update(const InputState *input) {
 
         /* Desktop icons */
         for (int i = 0; i < 3; i++) {
-            if (inside(mouse_x, mouse_y, 22, 22 + i * 96, 60, 60)) {
+            if (tray_clk_x1 > tray_clk_x0 && inside(mouse_x, mouse_y, tray_clk_x0, dock_y() + 9, tray_clk_x1 - tray_clk_x0, 34)) clock_12h = !clock_12h; if (inside(mouse_x, mouse_y, 130, dock_y() + 9, 92, 34)) term_show(); if (inside(mouse_x, mouse_y, 22, 22 + i * 96, 60, 60)) {
                 selected_icon = i;
                 if (i == 0) open_sys_window();
                 else if (i == 1) open_files_window();
@@ -222,6 +263,9 @@ void desktop_draw_apps(void) {
         snprintf(line, sizeof(line), "CPU Mode: Ring %u (x86_64 Long Mode)", get_current_cpl());
         win_draw_text(sys_win, 8, 8, line, 0x0038BDF8);
         snprintf(line, sizeof(line), "Kernel Heap: %llu KB used / %llu KB total", km[1]/1024ULL, km[0]/1024ULL);
+        extern void sonion_ui_mem(size_t *, size_t *, size_t *); size_t uu=0, uf=0, ut=0; sonion_ui_mem(&uu, &uf, &ut);
+        char uline[96]; snprintf(uline, sizeof(uline), "UI Heap: %llu KB used / %llu KB total", (unsigned long long)(uu/1024), (unsigned long long)(ut/1024));
+        win_draw_text(sys_win, 8, 72, uline, 0x00A78BFA);
         win_draw_text(sys_win, 8, 24, line, 0x00CBD5E1);
 
         FILE *fa = fopen("/dev/snd/ctl", "rb");

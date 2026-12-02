@@ -16,6 +16,8 @@ typedef struct {
     uint32_t height;
     uint32_t pitch;
     uint64_t acpi_rsdp; /* Physical RSDP address, or 0. */
+    int32_t  tz_offset_sec;
+    int32_t  tz_valid;
 
     void (*poll_input)(InputState *state);
     void (*sleep_ms)(uint32_t ms);

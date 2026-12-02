@@ -66,8 +66,10 @@ set FT_SRCS=third_party\freetype\src\base\ftbase.c third_party\freetype\src\base
 %OBJCPY% -O binary build\desktop.elf disk\system\desktop.son || goto :error
 set KSRCS=kernel\arch\gdt.c kernel\arch\paging.c kernel\arch\syscall.c kernel\arch\vmm.c kernel\drivers\acpi.c kernel\drivers\battery.c kernel\drivers\ahci.c kernel\drivers\ata.c kernel\drivers\blockdev.c kernel\drivers\nvme.c kernel\drivers\pci.c kernel\drivers\audio.c kernel\drivers\usb_msc.c kernel\fs\fat32.c kernel\libc\memory.c lib\img\*.c kernel\libc\setjmp.c kernel\libc\string.c kernel\libc\time.c kernel\console.c kernel\splash.c kernel\kernel.c kernel\sched.c kernel\kbd_events.c kernel\panic.c
 python scripts\embed_logo.py || goto :error
-if /i "%MODE%"=="x86_64_uefi" (call :build_uefi || goto :error & if "%NO_RUN%"=="1" (echo [OK] Build finished ^(--no-run^). && exit /b 0) & goto :run_uefi)
-if /i "%MODE%"=="x86_64_bios" (call :build_bios || goto :error & if "%NO_RUN%"=="1" (echo [OK] Build finished ^(--no-run^). && exit /b 0) & goto :run_bios)
+if /i "%MODE%"=="x86_64_uefi" (call :build_uefi || goto :error & if "%NO_RUN%"=="1" (echo [OK] Build finished ^(--no-run^). && exit /b 0) & goto :run_uefi
+for /f "delims=" %%T in ('powershell -NoProfile -Command "$tz=[System.TimeZoneInfo]::Local; $s=[int]$tz.BaseUtcOffset.TotalSeconds; $a=($tz.StandardName -split ' ' | ForEach-Object {$_[0]}) -join ''; Write-Output ('TZ=' + $(if($s -ge 0){'+'}else{''}) + $s + ':' + $a)"') do set HOST_TZ=%%T)
+if /i "%MODE%"=="x86_64_bios" (call :build_bios || goto :error & if "%NO_RUN%"=="1" (echo [OK] Build finished ^(--no-run^). && exit /b 0) & goto :run_bios
+for /f "delims=" %%T in ('powershell -NoProfile -Command "$tz=[System.TimeZoneInfo]::Local; $s=[int]$tz.BaseUtcOffset.TotalSeconds; $a=($tz.StandardName -split ' ' | ForEach-Object {$_[0]}) -join ''; Write-Output ('TZ=' + $(if($s -ge 0){'+'}else{''}) + $s + ':' + $a)"') do set HOST_TZ=%%T)
 if /i "%MODE%"=="iso" (call :build_uefi || goto :error && call :build_bios || goto :error && python scripts\make_iso.py || goto :error && echo [READY] Built build\sonionOS.iso! && exit /b 0)
 goto :done_ok
 echo [OK] Build finished (--no-run).

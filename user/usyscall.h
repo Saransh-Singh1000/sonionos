@@ -160,6 +160,8 @@ typedef struct { uint32_t size; int is_dir; } SonionStat;
 static inline int sys_pipe(int fds[2]) { return (int)syscall3(SYS_PIPE, (uint64_t)(uintptr_t)fds, 0, 0); }
 static inline int sys_dup2(int oldfd, int newfd) { return (int)syscall3(SYS_DUP2, (uint64_t)oldfd, (uint64_t)newfd, 0); }
 static inline int sys_stat(const char *path, SonionStat *st) { return (int)syscall3(SYS_STAT, (uint64_t)(uintptr_t)path, (uint64_t)(uintptr_t)st, 0); }
+static inline int sys_set_tz(int offset_sec, const char *name) { return (int)syscall3(36, 1, (uint64_t)(int64_t)offset_sec, (uint64_t)(uintptr_t)name); }
+static inline int sys_get_tz(char *name_out, size_t max_len) { return (int)syscall3(36, 2, (uint64_t)(uintptr_t)name_out, (uint64_t)max_len); }
 #endif
 
 
