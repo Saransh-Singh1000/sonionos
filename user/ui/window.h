@@ -13,5 +13,6 @@ void win_fill_rect(SonionWindow *w, int rx, int ry, int rw, int rh, uint32_t col
 void win_draw_text(SonionWindow *w, int rx, int ry, const char *str, uint32_t col);
 void win_client_size(const SonionWindow *w, int *out_w, int *out_h);
 void wm_update_and_draw(uint32_t *backbuf, int sw, int sh, const InputState *in);
+void wm_draw_screen_text(int x, int y, const char *s, uint32_t col);
 SonionWindow *wm_focused_window(void);
 #endif

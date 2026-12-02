@@ -105,3 +105,7 @@ void wm_update_and_draw(uint32_t *backbuf, int sw, int sh, const InputState *in)
         gfx_fill_rect(w->x + 8, w->y + 34, w->w - 16, w->h - 42, w->bg_col);
     }
 }
+
+void wm_draw_screen_text(int x, int y, const char *s, uint32_t col) {
+    raw_text(x, y, s, col, 0, 0, wm_sw, wm_sh);
+}
