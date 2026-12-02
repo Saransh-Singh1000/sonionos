@@ -1,0 +1,110 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#21113D"/>
+      <stop offset="100%" stop-color="#080D20"/>
+    </linearGradient>
+
+    <linearGradient id="keyboard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#263C68"/>
+      <stop offset="100%" stop-color="#10152F"/>
+    </linearGradient>
+
+    <linearGradient id="gear" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#A5F3FC"/>
+      <stop offset="35%" stop-color="#38BDF8"/>
+      <stop offset="70%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#D946EF"/>
+    </linearGradient>
+
+    <linearGradient id="gearFace" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#526BBD"/>
+      <stop offset="55%" stop-color="#30245F"/>
+      <stop offset="100%" stop-color="#171332"/>
+    </linearGradient>
+
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="9" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" rx="92" fill="url(#bg)"/>
+
+  <!-- Keyboard behind the gear -->
+  <g transform="rotate(-12 330 350)">
+    <rect x="185" y="284" width="280" height="160" rx="25"
+          fill="#080C20" stroke="#8B5CF6" stroke-width="9"
+          filter="url(#glow)"/>
+
+    <rect x="195" y="294" width="260" height="140" rx="17"
+          fill="url(#keyboard)" stroke="#38BDF8" stroke-width="3"/>
+
+    <!-- Keyboard keys -->
+    <g fill="#263B68" stroke="#67E8F9" stroke-width="2">
+      <rect x="210" y="309" width="34" height="27" rx="6"/>
+      <rect x="252" y="309" width="34" height="27" rx="6"/>
+      <rect x="294" y="309" width="34" height="27" rx="6"/>
+      <rect x="336" y="309" width="34" height="27" rx="6"/>
+      <rect x="378" y="309" width="34" height="27" rx="6"/>
+      <rect x="420" y="309" width="22" height="27" rx="6"/>
+
+      <rect x="210" y="347" width="34" height="27" rx="6"/>
+      <rect x="252" y="347" width="34" height="27" rx="6"/>
+      <rect x="294" y="347" width="34" height="27" rx="6"/>
+      <rect x="336" y="347" width="34" height="27" rx="6"/>
+      <rect x="378" y="347" width="34" height="27" rx="6"/>
+      <rect x="420" y="347" width="22" height="27" rx="6"/>
+
+      <rect x="210" y="385" width="42" height="27" rx="6"/>
+      <rect x="260" y="385" width="110" height="27" rx="6"/>
+      <rect x="378" y="385" width="34" height="27" rx="6"/>
+      <rect x="420" y="385" width="22" height="27" rx="6"/>
+    </g>
+
+    <g fill="#A5F3FC" opacity=".9">
+      <circle cx="227" cy="322" r="3"/>
+      <circle cx="269" cy="322" r="3"/>
+      <circle cx="311" cy="322" r="3"/>
+      <circle cx="353" cy="322" r="3"/>
+      <circle cx="395" cy="322" r="3"/>
+    </g>
+  </g>
+
+  <!-- Gear teeth -->
+  <g transform="translate(205 205)">
+    <g fill="url(#gear)" stroke="#67E8F9" stroke-width="5">
+      <rect x="-25" y="-145" width="50" height="65" rx="10"/>
+      <rect x="-25" y="-145" width="50" height="65" rx="10" transform="rotate(45)"/>
+      <rect x="-25" y="-145" width="50" height="65" rx="10" transform="rotate(90)"/>
+      <rect x="-25" y="-145" width="50" height="65" rx="10" transform="rotate(135)"/>
+      <rect x="-25" y="-145" width="50" height="65" rx="10" transform="rotate(180)"/>
+      <rect x="-25" y="-145" width="50" height="65" rx="10" transform="rotate(225)"/>
+      <rect x="-25" y="-145" width="50" height="65" rx="10" transform="rotate(270)"/>
+      <rect x="-25" y="-145" width="50" height="65" rx="10" transform="rotate(315)"/>
+    </g>
+
+    <!-- Main gear body -->
+    <circle r="116" fill="url(#gearFace)"
+            stroke="url(#gear)" stroke-width="13"
+            filter="url(#glow)"/>
+
+    <circle r="99" fill="none" stroke="#A5F3FC"
+            stroke-width="3" opacity=".6"/>
+
+    <!-- Inner ring -->
+    <circle r="55" fill="#11152E"
+            stroke="#38BDF8" stroke-width="11"
+            filter="url(#glow)"/>
+
+    <circle r="35" fill="none" stroke="#D946EF"
+            stroke-width="6"/>
+
+    <circle r="13" fill="#A5F3FC" filter="url(#glow)"/>
+  </g>
+</svg>
+

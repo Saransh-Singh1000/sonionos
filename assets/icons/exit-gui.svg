@@ -1,0 +1,70 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#21113D"/>
+      <stop offset="100%" stop-color="#090D20"/>
+    </linearGradient>
+
+    <linearGradient id="door" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="50%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#9333EA"/>
+    </linearGradient>
+
+    <linearGradient id="arrow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F0ABFC"/>
+      <stop offset="100%" stop-color="#D946EF"/>
+    </linearGradient>
+
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="12" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" rx="92" fill="url(#bg)"/>
+
+  <!-- Door frame -->
+  <path d="M115 420 V105 Q115 82 140 82 H337
+           Q360 82 360 105 V420"
+        fill="none" stroke="#38BDF8" stroke-width="15"
+        stroke-linecap="round" filter="url(#glow)"/>
+
+  <!-- Door panel -->
+  <path d="M145 405 V112 Q145 103 158 103
+           L325 127 V405 Z"
+        fill="url(#door)" stroke="#A5F3FC" stroke-width="8"
+        stroke-linejoin="round"/>
+
+  <!-- Door inner shadow -->
+  <path d="M163 130 L305 150 V380 L163 380 Z"
+        fill="#171A40" opacity=".85"/>
+
+  <!-- Door handle -->
+  <circle cx="278" cy="270" r="10" fill="#F0ABFC"
+          filter="url(#glow)"/>
+  <circle cx="278" cy="270" r="5" fill="#FFFFFF"/>
+
+  <!-- Exit arrow -->
+  <path d="M210 255 H400
+           M345 193 L407 255 L345 317"
+        fill="none" stroke="url(#arrow)" stroke-width="23"
+        stroke-linecap="round" stroke-linejoin="round"
+        filter="url(#glow)"/>
+
+  <!-- Arrow highlight -->
+  <path d="M218 255 H390
+           M345 205 L395 255 L345 305"
+        fill="none" stroke="#FCE7F3" stroke-width="7"
+        stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Bottom light -->
+  <path d="M105 435 H405" stroke="#8B5CF6"
+        stroke-width="7" stroke-linecap="round"
+        opacity=".7"/>
+</svg>
+

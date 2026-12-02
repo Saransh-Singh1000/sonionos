@@ -30,6 +30,7 @@ for %%N in (COMPUTER FILES SETTINGS) do (
     if exist "assets\ICONS\%%N.png" sonion_img.exe "assets\ICONS\%%N.png" -o "disk\sys\icons\%%N.bin"
     if exist "assets\ICONS\%%N.jpg" sonion_img.exe "assets\ICONS\%%N.jpg" -o "disk\sys\icons\%%N.bin"
 )
+if exist "assets\icons\terminal.png" copy /Y "assets\icons\terminal.png" "disk\sys\icons\terminal.png" >nul
 if exist "assets\WALLPAPER.BIN" copy /Y "assets\WALLPAPER.BIN" "disk\sys\wallpaper.bin" >nul
 
 set QEMU="C:\Program Files\qemu\qemu-system-x86_64.exe"

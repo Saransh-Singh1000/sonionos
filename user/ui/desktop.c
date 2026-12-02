@@ -20,6 +20,9 @@ static SonionWindow *set_win = 0;
 static Image terminal_icon;
 static int terminal_icon_loaded = 0;
 
+static Image dock_icons[5];
+static int dock_icon_loaded[5] = {0};
+
 static unsigned int terminal_anim_phase = 0;
 
 static uint32_t terminal_mix(uint32_t a, uint32_t b, int t) {
@@ -161,13 +164,15 @@ static void draw_scene(void) {
     const uint32_t colors[5] = { 0x0038BDF8, 0x0022C55E, 0x00F59E0B, 0x00A78BFA, 0x00EF4444 };
     for (int i = 0; i < 5; i++) {
         int x = dx + 14 + i * 72;
+        int y = dy + 8;
         if (x + 40 >= dx + dw) break;
-        if (i == 0) {
-            draw_terminal_tile(x, dy + 8,
-                inside(mouse_x, mouse_y, x, dy + 8, 40, 40));
+        if (dock_icon_loaded[i]) {
+            gfx_draw_image(dock_icons[i].pixels,
+                dock_icons[i].width, dock_icons[i].height,
+                x, y, 40, 40);
         } else {
-            gfx_fill_rect(x, dy + 8, 40, 40, colors[i]);
-            gfx_rect(x, dy + 8, 40, 40, 0x00E2E8F0);
+            gfx_fill_rect(x, y, 40, 40, colors[i]);
+            gfx_rect(x, y, 40, 40, 0x00E2E8F0);
         }
     }
     draw_open_apps();
@@ -195,6 +200,16 @@ void desktop_init(BootInfo *info, uint32_t *backbuf) {
     gfx_init(info, backbuf);
     if (img_load("/sys/icons/terminal.png", &terminal_icon))
         terminal_icon_loaded = 1;
+    if (img_load("/sys/icons/terminal.png", &dock_icons[0]))
+        dock_icon_loaded[0] = 1;
+    if (img_load("/sys/icons/system-monitor.png", &dock_icons[1]))
+        dock_icon_loaded[1] = 1;
+    if (img_load("/sys/icons/files.png", &dock_icons[2]))
+        dock_icon_loaded[2] = 1;
+    if (img_load("/sys/icons/settings.png", &dock_icons[3]))
+        dock_icon_loaded[3] = 1;
+    if (img_load("/sys/icons/exit-gui.png", &dock_icons[4]))
+        dock_icon_loaded[4] = 1;
     mouse_x = (int)info->width / 2;
     mouse_y = (int)info->height / 2;
     draw_scene();
