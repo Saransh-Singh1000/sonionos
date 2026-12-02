@@ -53,7 +53,6 @@ in.left_click = (ms.buttons & 1) ? 1 : 0;
 in.scroll_z   = ms.scroll_dz;
 desktop_update(&in);
 wm_update_and_draw(fb.backbuf, (int)fb.width, (int)fb.height, &in);
-desktop_draw_apps();
 desktop_draw_cursor();
 int64_t battery_now = sys_clock();
 if (!battery_valid || battery_now - battery_last_poll >= 1000) {

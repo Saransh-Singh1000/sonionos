@@ -4,6 +4,7 @@
 #define MAX_WINDOWS 8
 struct SonionWindow { int used, visible, minimized, maximized, x, y, w, h, sx, sy, sw, sh; uint32_t bg_col; char title[48]; };
 static struct SonionWindow wins[MAX_WINDOWS];
+static WinDrawCallback draw_callbacks[MAX_WINDOWS];
 static int z_order[MAX_WINDOWS], z_count = 0, drag_idx = -1, drag_ox = 0, drag_oy = 0, prev_btn = 0, wm_sw = 0, wm_sh = 0;
 static uint32_t *wm_fb = 0;
 static const uint8_t wfont[95][5] = {
@@ -35,6 +36,10 @@ static void raw_text(int x, int y, const char *s, uint32_t col, int cx, int cy, 
     }
 }
 static int win_index(const SonionWindow *w) { if (!w) return -1; int i = (int)(w - wins); return (i >= 0 && i < MAX_WINDOWS && wins[i].used) ? i : -1; }
+void win_set_draw_callback(SonionWindow *w, WinDrawCallback callback) {
+    int idx = win_index(w);
+    if (idx >= 0) draw_callbacks[idx] = callback;
+}
 void win_focus(SonionWindow *w) {
     int idx = win_index(w), pos = -1; if (idx < 0) return;
     for (int i = 0; i < z_count; i++) if (z_order[i] == idx) { pos = i; break; }
@@ -103,6 +108,8 @@ void wm_update_and_draw(uint32_t *backbuf, int sw, int sh, const InputState *in)
         gfx_fill_rect(w->x + w->w - 42, w->y + 10, 10, 10, 0x0022C55E);
         gfx_fill_rect(w->x + w->w - 24, w->y + 10, 10, 10, 0x00EF4444);
         gfx_fill_rect(w->x + 8, w->y + 34, w->w - 16, w->h - 42, w->bg_col);
+        int idx = z_order[i];
+        if (draw_callbacks[idx]) draw_callbacks[idx]((SonionWindow *)w);
     }
 }
 

@@ -3,6 +3,8 @@
 #include <stdint.h>
 #include "bootinfo.h"
 typedef struct SonionWindow SonionWindow;
+typedef void (*WinDrawCallback)(SonionWindow *w);
+void win_set_draw_callback(SonionWindow *w, WinDrawCallback callback);
 SonionWindow *win_create(const char *title, int x, int y, int w, int h);
 void win_destroy(SonionWindow *w);
 void win_set_visible(SonionWindow *w, int visible);

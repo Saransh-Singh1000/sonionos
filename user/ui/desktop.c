@@ -17,6 +17,7 @@ static int switcher_cx = -58, switcher_alpha = 105;
 static SonionWindow *sys_win = 0;
 static SonionWindow *files_win = 0;
 static SonionWindow *set_win = 0;
+static void desktop_draw_window(SonionWindow *w);
 static Image terminal_icon;
 static int terminal_icon_loaded = 0;
 
@@ -88,17 +89,17 @@ static int dock_y(void) {
 }
 
 static void open_sys_window(void) {
-    if (!sys_win) sys_win = win_create("System Monitor", 96, 84, 430, 230);
+    if (!sys_win) { sys_win = win_create("System Monitor", 96, 84, 430, 230); if (sys_win) win_set_draw_callback(sys_win, desktop_draw_window); }
     else win_set_visible(sys_win, 1);
 }
 
 static void open_files_window(void) {
-    if (!files_win) files_win = win_create("Files - /user", 140, 118, 450, 260);
+    if (!files_win) { files_win = win_create("Files - /user", 140, 118, 450, 260); if (files_win) win_set_draw_callback(files_win, desktop_draw_window); }
     else win_set_visible(files_win, 1);
 }
 
 static void open_set_window(void) {
-    if (!set_win) set_win = win_create("Settings & Devices", 184, 152, 440, 230);
+    if (!set_win) { set_win = win_create("Settings & Devices", 184, 152, 440, 230); if (set_win) win_set_draw_callback(set_win, desktop_draw_window); }
     else win_set_visible(set_win, 1);
 }
 
@@ -254,10 +255,9 @@ void desktop_update(const InputState *input) {
     draw_scene();
 }
 
-void desktop_draw_apps(void) {
-    term_draw();
+static void desktop_draw_window(SonionWindow *w) {
 
-    if (sys_win && win_is_visible(sys_win)) {
+    if (w == sys_win) {
         char line[96];
         uint64_t km[7] = {0};
         sys_kmem(km);
@@ -272,7 +272,7 @@ void desktop_draw_apps(void) {
         if (fb) { char b[80]={0}; fread(b,1,79,fb); fclose(fb); win_draw_text(sys_win, 8, 56, b, 0x00F59E0B); }
     }
 
-    if (files_win && win_is_visible(files_win)) {
+    if (w == files_win) {
         win_draw_text(files_win, 8, 8, "Directory: /user", 0x0038BDF8);
         int dd = sys_opendir("/user");
         if (dd >= 0) {
@@ -288,7 +288,7 @@ void desktop_draw_apps(void) {
         }
     }
 
-    if (set_win && win_is_visible(set_win)) {
+    if (w == set_win) {
         win_draw_text(set_win, 8, 8, "Active Hardware & Control Devices (/dev/*):", 0x0038BDF8);
         const char *ctls[4] = { "/dev/video/ctl", "/dev/input/ctl", "/dev/tty0.ctl", "/dev/power/ctl" };
         for (int i = 0; i < 4; i++) {
