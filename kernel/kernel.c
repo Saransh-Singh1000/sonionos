@@ -68,10 +68,10 @@ void kernel_main(BootInfo *info) {
     console_flush_now();
 
     console_set_color(0x0038BDF8, 0x00090D16);
-    console_puts("[KERNEL] Ring 0 Ready -> Launching /sys/init.bin in Ring 3...");
+    console_puts("[KERNEL] Ring 0 Ready -> Launching /system/init.bin in Ring 3...");
     console_flush_now();
 
-    int rc = ring3_exec("/sys/init.bin");
+    int rc = ring3_exec("/system/init.bin");
     console_set_color(0x00EF4444, 0x00090D16);
     console_puts("[KERNEL] init.bin exited or missing! Halting.");
     console_flush_now();

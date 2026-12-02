@@ -1,6 +1,8 @@
 #include "desktop.h"
 #include "gfx.h"
 #include "wallpaper.h"
+#include "font.h"
+#include "img.h"
 #include "icons.h"
 #include "window.h"
 #include "term.h"
@@ -13,6 +15,13 @@ static int mouse_x, mouse_y, previous_click;
 static int selected_icon = -1;
 static int switcher_cx = -58, switcher_alpha = 105;
 
+static Image tray_svg[3];
+static int tray_svg_done = 0;
+static void tint_tray_white(Image *im) {
+    if (!im || !im->pixels) return;
+    int n = im->width * im->height;
+    for (int i = 0; i < n; i++) { uint32_t a = im->pixels[i] & 0xFF000000U; if (a) im->pixels[i] = a | 0x00F8FAFCU; }
+}
 static SonionWindow *sys_win = 0;
 static SonionWindow *files_win = 0;
 static SonionWindow *set_win = 0;
@@ -22,7 +31,7 @@ static int inside(int x, int y, int rx, int ry, int rw, int rh) {
 }
 
 static int dock_y(void) {
-    return (d_info->height > 100) ? (int)d_info->height - 76 : 0;
+    return (d_info->height > 80) ? (int)d_info->height - 66 : 0;
 }
 
 static void open_sys_window(void) {
@@ -31,7 +40,7 @@ static void open_sys_window(void) {
 }
 
 static void open_files_window(void) {
-    if (!files_win) files_win = win_create("Files - /user", 140, 118, 450, 260);
+    if (!files_win) files_win = win_create("Files - /home", 140, 118, 450, 260);
     else win_set_visible(files_win, 1);
 }
 
@@ -81,36 +90,84 @@ static void draw_scene(void) {
     gfx_fill(0x000B1220);
     wallpaper_draw((int)w, (int)h);
 
-    /* Top panel */
-    gfx_fill_rect(0, 0, w, 34, 0x00101829);
-    gfx_fill_rect(0, 33, w, 1, 0x0038BDF8);
-    gfx_fill_rect((int)w - 72, 13, 7, 7, 0x0022C55E);
-    gfx_fill_rect((int)w - 58, 15, 35, 3, 0x00516B87);
-
     /* Desktop icons: 0=Computer, 1=Files, 2=Settings */
     for (int i = 0; i < 3; i++) {
-        int x = 28, y = 64 + i * 100;
+        int x = 28, y = 28 + i * 96;
         int hovered = inside(mouse_x, mouse_y, x - 6, y - 6, 60, 60);
         if (selected_icon == i || hovered) {
-            gfx_fill_rect(x - 6, y - 6, 60, 60, 0x00304765);
-            gfx_rect(x - 6, y - 6, 60, 60, 0x0038BDF8);
+            for (int py = 0; py < 60; py++) for (int px = 0; px < 60; px++)
+                gfx_blend_pixel(x - 6 + px, y - 6 + py, 0x001E293B, 175);
+            gfx_rect(x - 6, y - 6, 60, 60, 0x00475569);
         }
         icons_draw(i, x, y, 48, 48);
     }
 
-    /* Dock: [0]=Terminal, [1]=System, [2]=Files, [3]=Settings, [4]=Exit GUI */
-    int dw = (w > 440) ? 400 : (int)w - 32;
-    if (dw < 0) dw = 0;
-    int dx = ((int)w - dw) / 2, dy = dock_y();
-    gfx_fill_rect(dx, dy, dw, 56, 0x00182235);
-    gfx_rect(dx, dy, dw, 56, 0x00475B78);
+    /* Big translucent frosted-glass bottom taskbar (no colorful squares) */
+    int tb_x = 12, tb_w = (int)w - 24, tb_y = dock_y(), tb_h = 56;
+    if (tb_w > 40) {
+        for (int ty = 0; ty < tb_h; ty++) {
+            int ins = (ty < 3) ? (3 - ty) : ((ty > tb_h - 4) ? (ty - (tb_h - 4)) : 0);
+            uint8_t a = (ty < 2) ? 95 : 165;
+            uint32_t col = (ty < 2) ? 0x00CBD5E1 : 0x000F172A;
+            for (int tx = ins; tx < tb_w - ins; tx++) gfx_blend_pixel(tb_x + tx, tb_y + ty, col, a);
+        }
+        gfx_fill_rect(tb_x + 4, tb_y, tb_w - 8, 1, 0x00475569);
+        gfx_fill_rect(tb_x + 4, tb_y + tb_h - 1, tb_w - 8, 1, 0x001E293B);
 
-    const uint32_t colors[5] = { 0x0038BDF8, 0x0022C55E, 0x00F59E0B, 0x00A78BFA, 0x00EF4444 };
-    for (int i = 0; i < 5; i++) {
-        int x = dx + 14 + i * 72;
-        if (x + 40 >= dx + dw) break;
-        gfx_fill_rect(x, dy + 8, 40, 40, colors[i]);
-        gfx_rect(x, dy + 8, 40, 40, 0x00E2E8F0);
+        if (!tray_svg_done) {
+            tray_svg_done = 1;
+            img_load_svg("/system/icons/wificonnected.svg", 18, 18, &tray_svg[0]); tint_tray_white(&tray_svg[0]);
+            img_load_svg("/system/icons/battery.svg",       20, 20, &tray_svg[1]); tint_tray_white(&tray_svg[1]);
+            img_load_svg("/system/icons/clock.svg",         16, 16, &tray_svg[2]); tint_tray_white(&tray_svg[2]);
+        }
+        static int bat_present = 0, bat_pct = 100, bat_chg = 0, bat_poll = 0;
+        if ((bat_poll++ % 45) == 0) {
+            int pfd = sys_open("/dev/power/ctl", "rb");
+            if (pfd >= 0) {
+                char pb[96] = {0};
+                long pn = sys_read(pfd, pb, 95);
+                sys_close(pfd);
+                if (pn > 0) {
+                    if (strstr(pb, "present=1")) bat_present = 1;
+                    else if (strstr(pb, "present=0") || strstr(pb, "No battery") || strstr(pb, "no battery")) bat_present = 0;
+                    const char *pp = strstr(pb, "percent=");
+                    if (!pp) pp = strstr(pb, "pct=");
+                    if (pp) {
+                        while (*pp && (*pp < '0' || *pp > '9')) pp++;
+                        int v = 0; while (*pp >= '0' && *pp <= '9') v = v * 10 + (*pp++ - '0');
+                        if (v >= 0 && v <= 100) bat_pct = v;
+                    }
+                    bat_chg = (strstr(pb, "charging=1") || strstr(pb, "Charging")) ? 1 : 0;
+                }
+            }
+        }
+        uint32_t *fb = (uint32_t *)d_info->framebuffer;
+        char clk_txt[16];
+        uint64_t sec = (uint64_t)sys_time();
+        snprintf(clk_txt, sizeof(clk_txt), "%02llu:%02llu", (sec / 3600ULL) % 24ULL, (sec / 60ULL) % 60ULL);
+        int cw_txt = font_is_ready() ? font_measure_role(FONT_ROLE_TITLE, clk_txt) : 34;
+        int rx = tb_x + tb_w - 18;
+        if (font_is_ready()) {
+            rx -= cw_txt;
+            font_draw_role(fb, (int)w, (int)h, rx, tb_y + 21, FONT_ROLE_TITLE, clk_txt, 0x00F8FAFC, tb_x, tb_y, tb_w, tb_h);
+            rx -= 7;
+        }
+        if (tray_svg[2].pixels) { rx -= 16; img_blit(fb, (int)w, (int)h, &tray_svg[2], rx, tb_y + 20, 16, 16); rx -= 14; }
+        if (bat_present && tray_svg[1].pixels) {
+            char bp_txt[8]; snprintf(bp_txt, sizeof(bp_txt), "%d%%", bat_pct);
+            int bw_txt = font_is_ready() ? font_measure_role(FONT_ROLE_TITLE, bp_txt) : 24;
+            rx -= bw_txt;
+            if (font_is_ready()) font_draw_role(fb, (int)w, (int)h, rx, tb_y + 21, FONT_ROLE_TITLE, bp_txt, 0x00CBD5E1, tb_x, tb_y, tb_w, tb_h);
+            rx -= 24;
+            int bx = rx, by = tb_y + 18;
+            int fill_w = (12 * bat_pct + 50) / 100;
+            if (bat_chg) { int anim_w = 2 + ((bat_poll / 8) % 11); if (anim_w > fill_w) fill_w = anim_w; }
+            uint32_t bcol = bat_chg ? 0x0022C55E : (bat_pct > 30 ? 0x0022C55E : (bat_pct > 15 ? 0x00F59E0B : 0x00EF4444));
+            if (fill_w > 0) gfx_fill_rect(bx + 3, by + 7, fill_w, 6, bcol);
+            img_blit(fb, (int)w, (int)h, &tray_svg[1], bx, by, 20, 20);
+            rx -= 14;
+        }
+        if (tray_svg[0].pixels) { rx -= 18; img_blit(fb, (int)w, (int)h, &tray_svg[0], rx, tb_y + 19, 18, 18); }
     }
     draw_open_apps();
 }
@@ -141,7 +198,7 @@ void desktop_update(const InputState *input) {
 
         /* Desktop icons */
         for (int i = 0; i < 3; i++) {
-            if (inside(mouse_x, mouse_y, 22, 58 + i * 100, 60, 60)) {
+            if (inside(mouse_x, mouse_y, 22, 22 + i * 96, 60, 60)) {
                 selected_icon = i;
                 if (i == 0) open_sys_window();
                 else if (i == 1) open_files_window();
@@ -149,19 +206,7 @@ void desktop_update(const InputState *input) {
             }
         }
 
-        /* Dock tiles */
-        int dw = ((int)d_info->width > 440) ? 400 : (int)d_info->width - 32;
-        int dx = ((int)d_info->width - dw) / 2, dy = dock_y();
-        for (int i = 0; i < 5; i++) {
-            int x = dx + 14 + i * 72;
-            if (inside(mouse_x, mouse_y, x, dy + 8, 40, 40)) {
-                if (i == 0) term_show();
-                else if (i == 1) open_sys_window();
-                else if (i == 2) open_files_window();
-                else if (i == 3) open_set_window();
-                else if (i == 4) sys_exit(0);
-            }
-        }
+
     }
     previous_click = pressed;
     draw_scene();
@@ -186,8 +231,8 @@ void desktop_draw_apps(void) {
     }
 
     if (files_win && win_is_visible(files_win)) {
-        win_draw_text(files_win, 8, 8, "Directory: /user", 0x0038BDF8);
-        int dd = sys_opendir("/user");
+        win_draw_text(files_win, 8, 8, "Directory: /home", 0x0038BDF8);
+        int dd = sys_opendir("/home");
         if (dd >= 0) {
             UserDirEntry ent;
             int y = 26;

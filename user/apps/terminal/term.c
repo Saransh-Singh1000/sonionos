@@ -4,7 +4,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "term.h"
+#include "coreutils.h"
 #include "window.h"
+#include "font.h"
 
 #define TERM_LINES 64
 #define TERM_COLS  112
@@ -14,7 +16,7 @@ static char lines[TERM_LINES][TERM_COLS];
 static int  line_cnt = 0;
 static char in_buf[TERM_COLS];
 static int  in_len = 0;
-static char cwd[64] = "/user";
+static char cwd[256] = "/home";
 static uint32_t frame_ticks = 0;
 
 void term_push_line(const char *s) {
@@ -48,26 +50,47 @@ void term_draw(void) {
     if (cw <= 16 || ch <= 16) return;
 
     frame_ticks++;
-    int row_h = 11;
-    int max_rows = ch / row_h;
+    /* Sleek terminal session bar */
+    win_fill_rect(term_win, 0, 0, cw, 22, 0x000D1322);
+    win_fill_rect(term_win, 8, 3, 46, 16, 0x00172033);
+    win_draw_bold_text(term_win, 18, 4, "zsh", 0x0038BDF8);
+    win_draw_text(term_win, 64, 4, cwd, 0x0094A3B8);
+    if (cw > 240) win_draw_text(term_win, cw - 122, 4, "JetBrains Mono", 0x00475569);
+    win_fill_rect(term_win, 0, 22, cw, 1, 0x001E293B);
+
+    int row_h = font_is_ready() ? 19 : 12;
+    int top_pad = 28;
+    int max_rows = (ch - top_pad - 6) / row_h;
     if (max_rows < 2) return;
 
     int show_history = max_rows - 1;
     int start = (line_cnt > show_history) ? (line_cnt - show_history) : 0;
-    int y = 4;
+    int y = top_pad;
 
     for (int i = start; i < line_cnt; i++) {
-        win_draw_text(term_win, 4, y, lines[i], 0x00CBD5E1);
+        if (strncmp(lines[i], "===", 3) == 0 || strncmp(lines[i], "[sonionOS]", 10) == 0)
+            win_draw_bold_text(term_win, 10, y, lines[i], 0x00E2E8F0);
+        else if (strncmp(lines[i], "sonion-zsh:", 11) == 0)
+            win_draw_bold_text(term_win, 10, y, lines[i], 0x007DD3FC);
+        else
+            win_draw_text(term_win, 10, y, lines[i], 0x00CBD5E1);
         y += row_h;
     }
 
-    char prompt[TERM_COLS + 64];
-    snprintf(prompt, sizeof(prompt), "sonion-zsh:%s%% %s", cwd, in_buf);
-    win_draw_text(term_win, 4, y, prompt, 0x0038BDF8);
+    /* Two-tone modern zsh prompt + solid blinking block cursor */
+    char pfx[96];
+    snprintf(pfx, sizeof(pfx), "> %s %% ", cwd);
+    win_draw_bold_text(term_win, 10, y, ">", 0x0022C55E);
+    char dir_part[96];
+    snprintf(dir_part, sizeof(dir_part), " %s %% ", cwd);
+    int w_arrow = font_is_ready() ? font_measure_role(FONT_ROLE_TERM_BOLD, ">") : 6;
+    win_draw_bold_text(term_win, 10 + w_arrow, y, dir_part, 0x0038BDF8);
+    int w_pfx = font_is_ready() ? font_measure_role(FONT_ROLE_TERM_BOLD, pfx) : (int)strlen(pfx) * 6;
+    win_draw_text(term_win, 10 + w_pfx, y, in_buf, 0x00F8FAFC);
 
     if ((frame_ticks / 15) & 1) {
-        int cur_x = 4 + (int)strlen(prompt) * 6;
-        win_draw_text(term_win, cur_x, y, "_", 0x0022C55E);
+        int w_in = font_is_ready() ? font_measure_role(FONT_ROLE_TERM, in_buf) : (int)strlen(in_buf) * 6;
+        win_fill_rect(term_win, 11 + w_pfx + w_in, y + 1, 8, 15, 0x0022C55E);
     }
 }
 
@@ -119,7 +142,7 @@ static void term_exec_cmd(const char *raw) {
 
     if (strcmp(p, "zsh") == 0) {
         if (*arg) term_run_in_zsh(arg);
-        else term_run_in_zsh("echo 'zsh ' \ ' active inside sonionOS GUI Terminal!'");
+        else term_run_in_zsh("echo 'zsh 5.9.2 + 106 GNU Coreutils active inside sonionOS!'");
     } else if (strcmp(p, "help") == 0) {
         term_printf("Commands: help, clear, ls, cd <dir>, cat <file>, ps, kmem, cpl, audio, battery, echo, pwd, uptime, <app.son>, exit, reboot");
     } else if (strcmp(p, "clear") == 0) {
@@ -146,11 +169,11 @@ static void term_exec_cmd(const char *raw) {
         if (sys_kmem(st) == 0) term_printf("Heap: %llu KB used / %llu KB total (%llu KB free)", st[1]/1024ULL, st[0]/1024ULL, st[2]/1024ULL);
     } else if (strcmp(p, "cd") == 0) {
         char path[256];
-        term_resolve(*arg ? arg : "/user", path, sizeof(path));
+        term_resolve(*arg ? arg : "/home", path, sizeof(path));
         int dd = sys_opendir(path);
-        if (dd >= 0) { sys_closedir(dd); strncpy(cwd, path, sizeof(cwd) - 1); cwd[sizeof(cwd) - 1] = 0; }
+        if (dd >= 0) { sys_closedir(dd); strncpy(cwd, path, sizeof(cwd) - 1); cwd[sizeof(cwd) - 1] = 0; coreutils_set_cwd(cwd); }
         else term_printf("cd: %s: No such directory", path);
-    } else if (strcmp(p, "ls") == 0 || strcmp(p, "dir") == 0) {
+    } else if (0 && (strcmp(p, "ls") == 0 || strcmp(p, "dir") == 0)) {
         char path[256];
         term_resolve(arg, path, sizeof(path));
         int dd = sys_opendir(path);
@@ -165,7 +188,7 @@ static void term_exec_cmd(const char *raw) {
         }
         if (row[0]) term_push_line(row);
         sys_closedir(dd);
-    } else if (strcmp(p, "cat") == 0) {
+    } else if (0 && strcmp(p, "cat") == 0) {
         if (!*arg) { term_printf("Usage: cat <file>"); return; }
         char path[256];
         term_resolve(arg, path, sizeof(path));
@@ -185,10 +208,10 @@ static void term_exec_cmd(const char *raw) {
         char path[256];
         term_resolve(prog, path, sizeof(path));
         FILE *chk = fopen(path, "rb");
-        if (!chk && prog[0] != '/') { snprintf(path, sizeof(path), "/bin/%s", prog); chk = fopen(path, "rb"); }
+        if (!chk && prog[0] != '/') { snprintf(path, sizeof(path), "/apps/%s.son", prog); chk = fopen(path, "rb"); }
         if (chk) {
             fclose(chk);
-            FILE *hf = fopen("/tmp/exec.txt", "wb");
+            FILE *hf = fopen("/cache/exec.txt", "wb");
             if (hf) { fwrite(path, 1, strlen(path), hf); fclose(hf); }
             sys_exit(42);
         } else term_run_in_zsh(raw);

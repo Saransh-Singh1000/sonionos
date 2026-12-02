@@ -4,6 +4,7 @@
 #include "desktop.h"
 #include "wallpaper.h"
 #include "icons.h"
+#include "font.h"
 #include "window.h"
 #include "term.h"
 
@@ -11,8 +12,9 @@ int main(void) {
     UiFramebuffer fb;
     if (!ui_fb_open(&fb)) return 1;
 
-    wallpaper_load("/sys/wallpaper.rgb");
+    wallpaper_load("/system/wall.png");
     icons_init();
+    font_init();
 
     BootInfo info;
 info.framebuffer = fb.backbuf;

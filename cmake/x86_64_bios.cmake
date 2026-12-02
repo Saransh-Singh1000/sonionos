@@ -21,5 +21,5 @@ endif()
 add_custom_command(OUTPUT "${OUT_BIOS_IMG}"
     COMMAND ${CMAKE_LINKER} ${BIOS_LD_ARCH} --disable-dynamicbase --image-base 0x10000 -T "${CMAKE_SOURCE_DIR}/boot/bios/bios.ld" -o "${BIOS_KERNEL_ELF}" "${BIOS_ENTRY_OBJ}" $<TARGET_OBJECTS:sonion_bios_objs>
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/scripts/build_flat.py"
-    DEPENDS "${BIOS_BOOT_BIN}" "${BIOS_ENTRY_OBJ}" sonion_bios_objs "${CMAKE_SOURCE_DIR}/boot/bios/bios.ld" "${CMAKE_SOURCE_DIR}/scripts/build_flat.py" WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" COMMAND_EXPAND_LISTS VERBATIM)
-add_custom_target(x86_64_bios DEPENDS sonion_init sonion_desktop "${OUT_BIOS_IMG}")
+    DEPENDS "${BIOS_BOOT_BIN}" "${BIOS_ENTRY_OBJ}" sonion_bios_objs $<TARGET_OBJECTS:sonion_bios_objs> "${CMAKE_SOURCE_DIR}/boot/bios/bios.ld" "${CMAKE_SOURCE_DIR}/scripts/build_flat.py" WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" COMMAND_EXPAND_LISTS VERBATIM)
+add_custom_target(x86_64_bios DEPENDS sonion_sync_assets sonion_init sonion_desktop "${OUT_BIOS_IMG}")

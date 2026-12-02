@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "usyscall.h"
+#include "coreutils.h"
 
 extern int  zsh_entry(int argc, char **argv);
 extern void execstring(char *s, int dont_change_job, int exiting);
@@ -104,6 +105,7 @@ void term_run_in_zsh(const char *cmd) {
         }
         zsh_in_call = 0;
         zsh_booted = 1;
+        coreutils_register_zsh_builtins();
         zsh_len = 0;
     }
 

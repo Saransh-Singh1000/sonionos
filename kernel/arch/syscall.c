@@ -72,7 +72,7 @@ static int is_protected_syspath(const char *path) {
     while (*path == '/' || *path == '\\') path++;
     if (sc_starts_with_nocase(path, "efi"))  return 1;
     if (sc_starts_with_nocase(path, "boot")) return 1;
-    if (sc_starts_with_nocase(path, "user") || sc_starts_with_nocase(path, "tmp")) return 1;
+    if (sc_starts_with_nocase(path, "home") || sc_starts_with_nocase(path, "cache")) return 1;
     return 0;
 }
 

@@ -15,8 +15,10 @@ typedef struct {
 } Image;
 
 int  img_decode(const uint8_t *buf, size_t len, Image *out);
+int  img_decode_svg(const uint8_t *buf, size_t len, int target_w, int target_h, Image *out);
 #ifndef SONION_KERNEL
 int  img_load(const char *path, Image *out);
+int  img_load_svg(const char *path, int target_w, int target_h, Image *out);
 #endif
 void img_blit(uint32_t *dst, int dst_w, int dst_h,
               const Image *src, int dx, int dy, int dw, int dh);

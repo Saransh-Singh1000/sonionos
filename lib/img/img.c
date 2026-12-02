@@ -3,67 +3,19 @@
 #include <string.h>
 #ifndef SONION_KERNEL
 #include <stdio.h>
+#include "usyscall.h"
 #endif
 
-static uint8_t clamp8(int v) { return (v < 0) ? 0 : (v > 255 ? 255 : (uint8_t)v); }
+char g_img_err[96] = "none";
+#ifndef SONION_KERNEL
+#define IMG_ERR(...) snprintf(g_img_err, sizeof(g_img_err), __VA_ARGS__)
+#else
+#define IMG_ERR(...) ((void)0)
+#endif
 static uint16_t rd16le(const uint8_t *p) { return (uint16_t)p[0] | ((uint16_t)p[1] << 8); }
-static uint32_t rd32le(const uint8_t *p) {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
 static uint32_t rd32be(const uint8_t *p) {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
            ((uint32_t)p[2] << 8) | (uint32_t)p[3];
-}
-
-static int decode_bmp(const uint8_t *b, size_t len, Image *out) {
-    if (len < 54 || b[0] != 'B' || b[1] != 'M') return 0;
-    uint32_t off = rd32le(b + 10);
-    int w = (int)rd32le(b + 18), hr = (int)rd32le(b + 22);
-    int top = (hr < 0), h = top ? -hr : hr, bpp = rd16le(b + 28);
-    if (w <= 0 || h <= 0 || (bpp != 24 && bpp != 32)) return 0;
-    int step = bpp / 8;
-    size_t stride = ((size_t)w * step + 3) & ~3ULL;
-    if (off + stride * (size_t)h > len) return 0;
-    uint32_t *px = (uint32_t *)malloc((size_t)w * h * 4);
-    if (!px) return 0;
-    for (int y = 0; y < h; y++) {
-        const uint8_t *row = b + off + (size_t)(top ? y : (h - 1 - y)) * stride;
-        for (int x = 0; x < w; x++) {
-            const uint8_t *p = row + x * step;
-            uint8_t a = (bpp == 32) ? p[3] : 0xFF;
-            px[y * w + x] = ((uint32_t)a << 24) | ((uint32_t)p[2] << 16) | ((uint32_t)p[1] << 8) | p[0];
-        }
-    }
-    out->width = w; out->height = h; out->pixels = px;
-    return 1;
-}
-
-static int decode_tga(const uint8_t *b, size_t len, Image *out) {
-    if (len < 18) return 0;
-    uint8_t idl = b[0], cm = b[1], it = b[2];
-    int w = rd16le(b + 12), h = rd16le(b + 14), bpp = b[16], desc = b[17];
-    if (cm != 0 || (it != 2 && it != 10) || w <= 0 || h <= 0 || (bpp != 24 && bpp != 32)) return 0;
-    size_t pos = 18 + idl;
-    int step = bpp / 8, tot = w * h, idx = 0;
-    uint32_t *px = (uint32_t *)malloc((size_t)tot * 4);
-    if (!px) return 0;
-    while (idx < tot && pos + step <= len) {
-        int cnt = 1, rle = 0;
-        if (it == 10) { uint8_t hd = b[pos++]; cnt = (hd & 0x7F) + 1; rle = (hd & 0x80) != 0; }
-        for (int i = 0; i < cnt && idx < tot; i++) {
-            if (pos + step > len) { free(px); return 0; }
-            uint8_t a = (bpp == 32) ? b[pos + 3] : 0xFF;
-            int y = idx / w, x = idx % w, dy = (desc & 0x20) ? y : (h - 1 - y);
-            px[dy * w + x] = ((uint32_t)a << 24) | ((uint32_t)b[pos + 2] << 16) | ((uint32_t)b[pos + 1] << 8) | b[pos];
-            idx++;
-            if (!rle) pos += step;
-        }
-        if (rle) pos += step;
-    }
-    if (idx != tot) { free(px); return 0; }
-    out->width = w; out->height = h; out->pixels = px;
-    return 1;
 }
 
 typedef struct { const uint8_t *s; size_t len, pos; uint32_t bb; int bc; } BitStr;
@@ -106,7 +58,9 @@ static int png_inflate(const uint8_t *z, size_t zlen, uint8_t *out, size_t out_c
     static const uint8_t  dext[30]  = {0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13};
     static const uint8_t  clord[19] = {16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15};
     if (zlen < 6) return 0;
-    BitStr bs = { z + 2, zlen - 2, 0, 0, 0 };
+    size_t zhdr = (z[1] & 0x20) ? 6 : 2;
+    if (zlen <= zhdr + 4) return 0;
+    BitStr bs = { z + zhdr, zlen - zhdr, 0, 0, 0 };
     size_t op = 0; int bfinal = 0;
     while (!bfinal) {
         bfinal = bs_bits(&bs, 1);
@@ -160,7 +114,6 @@ static int png_inflate(const uint8_t *z, size_t zlen, uint8_t *out, size_t out_c
     }
     return op == out_cap;
 }
-
 static uint8_t paeth(int a, int b, int c) {
     int p = a + b - c;
     int pa = p > a ? p - a : a - p, pb = p > b ? p - b : b - p, pc = p > c ? p - c : c - p;
@@ -169,46 +122,41 @@ static uint8_t paeth(int a, int b, int c) {
 
 static int decode_png(const uint8_t *b, size_t len, Image *out) {
     static const uint8_t sig[8] = {0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A};
-    if (len < 33 || memcmp(b, sig, 8) != 0) return 0;
+    if (len < 33 || memcmp(b, sig, 8) != 0) { IMG_ERR( "bad_sig len=%u b0=%02X", (unsigned)len, len?b[0]:0); return 0; }
     int w = 0, h = 0, bd = 0, ct = 0;
     uint8_t pal[256 * 3] = {0}, trns[256];
     for (int i = 0; i < 256; i++) trns[i] = 0xFF;
     uint8_t *zbuf = (uint8_t *)malloc(len);
     size_t zlen = 0, pos = 8;
-    if (!zbuf) return 0;
+    if (!zbuf) { IMG_ERR( "zbuf_malloc_fail len=%u", (unsigned)len); return 0; }
     while (pos + 12 <= len) {
-        uint32_t clen = rd32be(b + pos), ctype = rd32be(b + pos + 4);
-        pos += 8;
-        if (pos + clen + 4 > len) { free(zbuf); return 0; }
+        uint32_t clen = rd32be(b + pos), ctype = rd32be(b + pos + 4); pos += 8;
+        if (pos + clen + 4 > len) { IMG_ERR( "trunc pos=%u clen=%u len=%u", (unsigned)pos, (unsigned)clen, (unsigned)len); free(zbuf); return 0; }
         if (ctype == 0x49484452 && clen >= 13) {
-            w = (int)rd32be(b + pos); h = (int)rd32be(b + pos + 4);
-            bd = b[pos + 8]; ct = b[pos + 9];
+            w = (int)rd32be(b + pos); h = (int)rd32be(b + pos + 4); bd = b[pos + 8]; ct = b[pos + 9];
         } else if (ctype == 0x504C5445) {
-            size_t n = clen < sizeof(pal) ? clen : sizeof(pal);
-            memcpy(pal, b + pos, n);
+            memcpy(pal, b + pos, clen < sizeof(pal) ? clen : sizeof(pal));
         } else if (ctype == 0x74524E53) {
-            size_t n = clen < 256 ? clen : 256;
-            memcpy(trns, b + pos, n);
+            memcpy(trns, b + pos, clen < 256 ? clen : 256);
         } else if (ctype == 0x49444154) {
             memcpy(zbuf + zlen, b + pos, clen); zlen += clen;
-        } else if (ctype == 0x49454E44) { break; }
+        } else if (ctype == 0x49454E44) break;
         pos += clen + 4;
     }
     int ch = (ct == 0 || ct == 3) ? 1 : (ct == 4 ? 2 : (ct == 2 ? 3 : (ct == 6 ? 4 : 0)));
     if (w <= 0 || h <= 0 || bd != 8 || ch == 0) { free(zbuf); return 0; }
     size_t stride = (size_t)w * ch, raw_sz = (size_t)h * (stride + 1);
     uint8_t *raw = (uint8_t *)malloc(raw_sz);
-    if (!raw || !png_inflate(zbuf, zlen, raw, raw_sz)) { free(zbuf); free(raw); return 0; }
+    if (!raw) { IMG_ERR( "raw_malloc_fail %u", (unsigned)raw_sz); free(zbuf); return 0; } if (!png_inflate(zbuf, zlen, raw, raw_sz)) { IMG_ERR( "inflate_fail zlen=%u raw=%u", (unsigned)zlen, (unsigned)raw_sz); free(zbuf); free(raw); return 0; }
     free(zbuf);
     uint32_t *px = (uint32_t *)malloc((size_t)w * h * 4);
-    if (!px) { free(raw); return 0; }
+    if (!px) { IMG_ERR( "px_malloc_fail %dx%d", w, h); free(raw); return 0; }
     for (int y = 0; y < h; y++) {
         uint8_t f = raw[(size_t)y * (stride + 1)];
         uint8_t *cur = raw + (size_t)y * (stride + 1) + 1;
         uint8_t *prv = (y > 0) ? (raw + (size_t)(y - 1) * (stride + 1) + 1) : 0;
         for (size_t i = 0; i < stride; i++) {
-            int a = (i >= (size_t)ch) ? cur[i - ch] : 0;
-            int up = prv ? prv[i] : 0;
+            int a = (i >= (size_t)ch) ? cur[i - ch] : 0, up = prv ? prv[i] : 0;
             int ul = (prv && i >= (size_t)ch) ? prv[i - ch] : 0;
             if (f == 1) cur[i] = (uint8_t)(cur[i] + a);
             else if (f == 2) cur[i] = (uint8_t)(cur[i] + up);
@@ -226,217 +174,66 @@ static int decode_png(const uint8_t *b, size_t len, Image *out) {
             px[y * w + x] = ((uint32_t)al << 24) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | bl;
         }
     }
-    free(raw);
-    out->width = w; out->height = h; out->pixels = px;
+    free(raw); out->width = w; out->height = h; out->pixels = px;
     return 1;
 }
 
-static const uint8_t j_zz[64] = {
-     0,  1,  8, 16,  9,  2,  3, 10, 17, 24, 32, 25, 18, 11,  4,  5,
-    12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13,  6,  7, 14, 21, 28,
-    35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
-    58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63
-};
-
-typedef struct { uint16_t mn[17], mx[17]; int vp[17]; uint8_t v[256]; } JHuff;
-typedef struct {
-    const uint8_t *d; size_t sz, pos; uint32_t bb; int bc, eof;
-    int w, h, nc, mh, mv, ri;
-    struct { uint8_t id, hs, vs, tq, td, ta; int dc; } c[4];
-    uint16_t qt[4][64];
-    JHuff ht[2][4];
-} JDec;
-
-static int j_bit(JDec *j) {
-    if (j->bc == 0) {
-        if (j->pos >= j->sz) { j->eof = 1; return 0; }
-        uint8_t b = j->d[j->pos++];
-        if (b == 0xFF && (j->pos >= j->sz || j->d[j->pos++] != 0x00)) { j->eof = 1; return 0; }
-        j->bb = b; j->bc = 8;
-    }
-    return (j->bb >> (--j->bc)) & 1;
-}
-static int j_bits(JDec *j, int n) { int v = 0; while (n--) v = (v << 1) | j_bit(j); return v; }
-static int j_hdec(JDec *j, JHuff *h) {
-    int code = 0;
-    for (int l = 1; l <= 16; l++) {
-        code = (code << 1) | j_bit(j);
-        if (j->eof) return 0;
-        if (h->mx[l] != 0xFFFF && code <= h->mx[l])
-            return h->v[h->vp[l] + (code - h->mn[l])];
-    }
+#ifndef SONION_KERNEL
+static int is_svg_buf(const uint8_t *buf, size_t len) {
+    size_t i = 0;
+    while (i < len && (buf[i] == ' ' || buf[i] == '\t' || buf[i] == '\r' || buf[i] == '\n')) i++;
+    if (i + 4 <= len && memcmp(buf + i, "<svg", 4) == 0) return 1;
+    if (i + 5 <= len && memcmp(buf + i, "<?xml", 5) == 0) return 1;
     return 0;
 }
-static int j_ext(int v, int n) { return (n && v < (1 << (n - 1))) ? (v + (-1 << n) + 1) : v; }
 
-static void j_idct(int *blk, uint8_t *out) {
-    static const int cs[8] = { 1024, 1004, 946, 851, 724, 569, 392, 200 };
-    int tmp[64];
-    for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
-        int s = 0;
-        for (int u = 0; u < 8; u++) {
-            int a = u ? 1024 : 724, ang = ((2 * x + 1) * u) & 31, sg = 1;
-            if (ang >= 16) { ang -= 16; sg = -1; }
-            if (ang > 8) { ang = 16 - ang; sg = -sg; }
-            s += ((a * (ang == 8 ? 0 : sg * cs[ang])) >> 10) * blk[y * 8 + u];
-        }
-        tmp[y * 8 + x] = s >> 11;
-    }
-    for (int x = 0; x < 8; x++) for (int y = 0; y < 8; y++) {
-        int s = 0;
-        for (int v = 0; v < 8; v++) {
-            int a = v ? 1024 : 724, ang = ((2 * y + 1) * v) & 31, sg = 1;
-            if (ang >= 16) { ang -= 16; sg = -1; }
-            if (ang > 8) { ang = 16 - ang; sg = -sg; }
-            s += ((a * (ang == 8 ? 0 : sg * cs[ang])) >> 10) * tmp[v * 8 + x];
-        }
-        out[y * 8 + x] = clamp8((s >> 12) + 128);
-    }
-}
-
-static int decode_jpeg(const uint8_t *buf, size_t len, Image *out) {
-    if (len < 4 || buf[0] != 0xFF || buf[1] != 0xD8) return 0;
-    JDec *j = (JDec *)calloc(1, sizeof(JDec));
-    if (!j) return 0;
-    j->d = buf; j->sz = len; j->pos = 2;
-    while (j->pos + 4 <= j->sz) {
-        while (j->pos < j->sz && j->d[j->pos] != 0xFF) j->pos++;
-        while (j->pos < j->sz && j->d[j->pos] == 0xFF) j->pos++;
-        if (j->pos >= j->sz) break;
-        uint8_t mk = j->d[j->pos++];
-        if (mk == 0xD9) break;
-        if (mk == 0x01 || (mk >= 0xD0 && mk <= 0xD7)) continue;
-        uint16_t ml = ((uint16_t)j->d[j->pos] << 8) | j->d[j->pos + 1];
-        size_t nxt = j->pos + ml; j->pos += 2;
-        if (nxt > j->sz) break;
-        if (mk == 0xDB) {
-            while (j->pos < nxt) {
-                uint8_t pt = j->d[j->pos++]; int pq = pt >> 4, tq = pt & 3;
-                for (int i = 0; i < 64; i++) {
-                    j->qt[tq][i] = pq ? (((uint16_t)j->d[j->pos] << 8) | j->d[j->pos + 1]) : j->d[j->pos];
-                    j->pos += pq ? 2 : 1;
-                }
-            }
-        } else if (mk == 0xC0) {
-            j->pos++;
-            j->h = ((int)j->d[j->pos] << 8) | j->d[j->pos + 1];
-            j->w = ((int)j->d[j->pos + 2] << 8) | j->d[j->pos + 3];
-            j->nc = j->d[j->pos + 4]; j->pos += 5;
-            for (int c = 0; c < j->nc && c < 4; c++) {
-                j->c[c].id = j->d[j->pos]; j->c[c].hs = j->d[j->pos + 1] >> 4;
-                j->c[c].vs = j->d[j->pos + 1] & 0xF; j->c[c].tq = j->d[j->pos + 2] & 3;
-                if (j->c[c].hs > j->mh) j->mh = j->c[c].hs;
-                if (j->c[c].vs > j->mv) j->mv = j->c[c].vs;
-                j->pos += 3;
-            }
-        } else if (mk == 0xC4) {
-            while (j->pos < nxt) {
-                uint8_t tt = j->d[j->pos++]; JHuff *h = &j->ht[(tt >> 4) & 1][tt & 3];
-                uint8_t bt[17]; int tot = 0;
-                for (int l = 1; l <= 16; l++) { bt[l] = j->d[j->pos++]; tot += bt[l]; }
-                for (int i = 0; i < tot && i < 256; i++) h->v[i] = j->d[j->pos++];
-                uint16_t cd = 0; int id = 0;
-                for (int l = 1; l <= 16; l++) {
-                    if (!bt[l]) h->mx[l] = 0xFFFF;
-                    else { h->vp[l] = id; h->mn[l] = cd; cd += bt[l] - 1; h->mx[l] = cd++; id += bt[l]; }
-                    cd <<= 1;
-                }
-            }
-        } else if (mk == 0xDD) { j->ri = ((int)j->d[j->pos] << 8) | j->d[j->pos + 1]; }
-        else if (mk == 0xDA) {
-            int ns = j->d[j->pos++];
-            for (int s = 0; s < ns; s++) {
-                uint8_t cid = j->d[j->pos], dt = j->d[j->pos + 1];
-                for (int c = 0; c < j->nc; c++) if (j->c[c].id == cid) { j->c[c].td = (dt >> 4) & 3; j->c[c].ta = dt & 3; }
-                j->pos += 2;
-            }
-            j->pos += 3; break;
-        }
-        j->pos = nxt;
-    }
-    if (j->w <= 0 || j->h <= 0 || !j->mh || !j->mv) { free(j); return 0; }
-    int mw = j->mh * 8, mh = j->mv * 8, mx_n = (j->w + mw - 1) / mw, my_n = (j->h + mh - 1) / mh;
-    int pw = mx_n * mw, ph = my_n * mh;
-    uint8_t *pl[3];
-    for (int c = 0; c < 3; c++) pl[c] = (uint8_t *)calloc(1, (size_t)pw * ph);
-    int mc = 0;
-    for (int my = 0; my < my_n; my++) for (int mx = 0; mx < mx_n; mx++) {
-        if (j->ri > 0 && mc > 0 && (mc % j->ri) == 0) {
-            j->bc = 0; if (j->pos + 2 <= j->sz && j->d[j->pos] == 0xFF) j->pos += 2;
-            for (int c = 0; c < 4; c++) j->c[c].dc = 0;
-        }
-        for (int c = 0; c < j->nc && c < 3; c++) {
-            int hs = j->c[c].hs, vs = j->c[c].vs, sx = j->mh / hs, sy = j->mv / vs;
-            for (int v = 0; v < vs; v++) for (int h = 0; h < hs; h++) {
-                int blk[64] = {0}, s = j_hdec(j, &j->ht[0][j->c[c].td]);
-                j->c[c].dc += j_ext(j_bits(j, s), s);
-                blk[0] = j->c[c].dc * j->qt[j->c[c].tq][0];
-                for (int k = 1; k < 64; k++) {
-                    int rs = j_hdec(j, &j->ht[1][j->c[c].ta]); if (!rs) break;
-                    k += (rs >> 4); int sz = rs & 0xF, ac = j_ext(j_bits(j, sz), sz);
-                    if (k < 64) blk[j_zz[k]] = ac * j->qt[j->c[c].tq][k];
-                }
-                uint8_t pix[64]; j_idct(blk, pix);
-                for (int py = 0; py < 8; py++) for (int px = 0; px < 8; px++) {
-                    uint8_t val = pix[py * 8 + px];
-                    for (int dy = 0; dy < sy; dy++) for (int dx = 0; dx < sx; dx++) {
-                        int ox = mx * mw + (h * 8 + px) * sx + dx, oy = my * mh + (v * 8 + py) * sy + dy;
-                        if (ox < pw && oy < ph) pl[c][oy * pw + ox] = val;
-                    }
-                }
-            }
-        }
-        mc++;
-    }
-    uint32_t *px = (uint32_t *)malloc((size_t)j->w * j->h * 4);
-    if (px) {
-        for (int y = 0; y < j->h; y++) for (int x = 0; x < j->w; x++) {
-            int idx = y * pw + x, Y = pl[0][idx];
-            int Cb = (j->nc >= 3) ? ((int)pl[1][idx] - 128) : 0;
-            int Cr = (j->nc >= 3) ? ((int)pl[2][idx] - 128) : 0;
-            uint8_t r = clamp8(Y + ((1436 * Cr) >> 10));
-            uint8_t g = clamp8(Y - ((352 * Cb + 731 * Cr) >> 10));
-            uint8_t b = clamp8(Y + ((1815 * Cb) >> 10));
-            px[y * j->w + x] = 0xFF000000U | ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
-        }
-        out->width = j->w; out->height = j->h; out->pixels = px;
-    }
-    for (int c = 0; c < 3; c++) free(pl[c]);
-    int ok = (px != 0); free(j); return ok;
-}
-
+#endif
 int img_decode(const uint8_t *buf, size_t len, Image *out) {
     if (!buf || !out || len < 4) return 0;
     out->width = 0; out->height = 0; out->pixels = 0;
-    if (buf[0] == 'B' && buf[1] == 'M') return decode_bmp(buf, len, out);
-    if (buf[0] == 0x89 && buf[1] == 'P' && buf[2] == 'N' && buf[3] == 'G') return decode_png(buf, len, out);
-    if (buf[0] == 0xFF && buf[1] == 0xD8) return decode_jpeg(buf, len, out);
-    return decode_tga(buf, len, out);
+    if (len >= 8 && buf[0] == 0x89 && buf[1] == 'P' && buf[2] == 'N' && buf[3] == 'G')
+        return decode_png(buf, len, out);
+#ifndef SONION_KERNEL
+    if (is_svg_buf(buf, len))
+        return img_decode_svg(buf, len, 0, 0, out);
+#endif
+    return 0;
 }
 
 #ifndef SONION_KERNEL
+static uint8_t *read_file_all(const char *path, size_t *out_len) {
+    SonionStat st = {0};
+    if (sys_stat(path, &st) != 0 || st.size == 0) { IMG_ERR( "stat_fail %s", path); return 0; }
+    int fd = sys_open(path, "rb");
+    if (fd < 0) { IMG_ERR( "open_fail fd=%d", fd); return 0; }
+    uint8_t *buf = (uint8_t *)malloc((size_t)st.size + 1);
+    if (!buf) { sys_close(fd); IMG_ERR( "buf_malloc_fail %u", st.size); return 0; }
+    size_t total = 0;
+    while (total < (size_t)st.size) {
+        size_t want = (size_t)st.size - total; if (want > 32768) want = 32768;
+        long n = sys_read(fd, buf + total, want);
+        if (n <= 0) break;
+        total += (size_t)n;
+    }
+    sys_close(fd);
+    buf[total] = 0; if (out_len) *out_len = total;
+    return buf;
+}
 int img_load(const char *path, Image *out) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return 0;
-    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-    if (sz <= 0) { fclose(f); return 0; }
-    uint8_t *buf = (uint8_t *)malloc((size_t)sz);
-    if (!buf) { fclose(f); return 0; }
-    size_t rd = fread(buf, 1, (size_t)sz, f);
-    fclose(f);
-    int ok = img_decode(buf, rd, out);
-    free(buf);
-    return ok;
+    size_t rd = 0; uint8_t *buf = read_file_all(path, &rd); if (!buf) return 0;
+    int ok = img_decode(buf, rd, out); free(buf); return ok;
+}
+int img_load_svg(const char *path, int target_w, int target_h, Image *out) {
+    size_t rd = 0; uint8_t *buf = read_file_all(path, &rd); if (!buf) return 0;
+    int ok = img_decode_svg(buf, rd, target_w, target_h, out); free(buf); return ok;
 }
 #endif
 
-void img_blit(uint32_t *dst, int dst_w, int dst_h,
-              const Image *src, int dx, int dy, int dw, int dh) {
+void img_blit(uint32_t *dst, int dst_w, int dst_h, const Image *src, int dx, int dy, int dw, int dh) {
     if (!dst || !src || !src->pixels || dw <= 0 || dh <= 0) return;
     for (int y = 0; y < dh; y++) {
         int ty = dy + y; if (ty < 0 || ty >= dst_h) continue;
         int sy = (y * src->height) / dh;
-
         for (int x = 0; x < dw; x++) {
             int tx = dx + x; if (tx < 0 || tx >= dst_w) continue;
             int sx = (x * src->width) / dw;
@@ -451,6 +248,4 @@ void img_blit(uint32_t *dst, int dst_w, int dst_h,
         }
     }
 }
-void img_free(Image *img) {
-    if (img && img->pixels) { free(img->pixels); img->pixels = 0; }
-}
+void img_free(Image *img) { if (img && img->pixels) { free(img->pixels); img->pixels = 0; } }

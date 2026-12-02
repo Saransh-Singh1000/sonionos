@@ -8,5 +8,5 @@ target_compile_options(sonion_uefi_objs PRIVATE ${SONION_TARGET_FLAGS} -O3 -ffas
 add_custom_command(OUTPUT "${OUT_EFI}"
     COMMAND ${CMAKE_C_COMPILER} ${SONION_TARGET_FLAGS} ${LINK_FUSE_FLAG} -nostdlib "-Wl,--subsystem,10" -e efi_main $<TARGET_OBJECTS:sonion_uefi_objs> -o "${OUT_EFI}"
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/scripts/sign_efi.py"
-    DEPENDS sonion_uefi_objs "${CMAKE_SOURCE_DIR}/scripts/sign_efi.py" WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" COMMAND_EXPAND_LISTS VERBATIM)
+    DEPENDS sonion_uefi_objs $<TARGET_OBJECTS:sonion_uefi_objs> "${CMAKE_SOURCE_DIR}/scripts/sign_efi.py" WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" COMMAND_EXPAND_LISTS VERBATIM)
 add_custom_target(x86_64_uefi DEPENDS sonion_init sonion_desktop "${OUT_EFI}")

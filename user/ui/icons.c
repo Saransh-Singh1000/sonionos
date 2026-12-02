@@ -8,9 +8,9 @@ static Image icons[ICON_COUNT];
 static int   icon_loaded[ICON_COUNT];
 
 static const char *paths[ICON_COUNT] = {
-    "/sys/icons/computer.png",
-    "/sys/icons/files.png",
-    "/sys/icons/settings.png"
+    "/system/icons/computer.png",
+    "/system/icons/files.png",
+    "/system/icons/settings.png"
 };
 
 void icons_unload(void) {
