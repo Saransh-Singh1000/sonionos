@@ -87,9 +87,9 @@ for %%f in (boot\bios\bios_hal.c %KSRCS%) do (%CC_CMD% -O3 -ffast-math -ffreesta
 %BIOS_LD% --disable-dynamicbase --image-base 0x10000 -T boot\bios\bios.ld -o build\bios_kernel.elf build\entry64.o build\bios_hal.o build\acpi.o build\battery.o build\gdt.o build\paging.o build\syscall.o build\vmm.o build\ahci.o build\ata.o build\blockdev.o build\nvme.o build\pci.o build\audio.o build\usb_msc.o build\fat32.o build\memory.o build\img.o build\svg.o build\setjmp.o build\string.o build\time.o build\console.o build\splash.o build\kernel.o build\sched.o build\kbd_events.o build\panic.o || exit /b 1
 python scripts\build_flat.py || exit /b 1 & exit /b 0
 :run_uefi
-%QEMU% -accel whpx,kernel-irqchip=off -accel tcg,thread=multi -cpu max -m 512M -device AC97 -drive if=pflash,format=raw,readonly=on,file=%OVMF_CODE% -drive file=fat:rw:disk,format=raw -display sdl,grab-mod=lctrl-lalt -serial none & exit /b 0
+%QEMU% -accel whpx,kernel-irqchip=off -accel tcg,thread=multi -cpu max -m 512M -device AC97 -nic user,model=rtl8139 -drive if=pflash,format=raw,readonly=on,file=%OVMF_CODE% -drive file=fat:rw:disk,format=raw -display sdl,grab-mod=lctrl-lalt -serial none & exit /b 0
 :run_bios
-%QEMU% -accel whpx,kernel-irqchip=off -accel tcg,thread=multi -cpu max -m 512M -device AC97 -drive file=build\sonionos_bios.img,format=raw,if=ide,index=0 -drive file=fat:rw:disk,format=raw,if=ide,index=1 -display sdl,grab-mod=lctrl-lalt -serial none & exit /b 0
+%QEMU% -accel whpx,kernel-irqchip=off -accel tcg,thread=multi -cpu max -m 512M -device AC97 -nic user,model=rtl8139 -drive file=build\sonionos_bios.img,format=raw,if=ide,index=0 -drive file=fat:rw:disk,format=raw,if=ide,index=1 -display sdl,grab-mod=lctrl-lalt -serial none & exit /b 0
 :done_ok
 echo [OK] Build finished (--no-run).
 exit /b 0

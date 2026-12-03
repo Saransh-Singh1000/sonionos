@@ -1,6 +1,7 @@
 #include "arch/vmm.h"
 #include "drivers/battery.h"
 #include "drivers/audio.h"
+#include "drivers/net.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -71,6 +72,7 @@ void kernel_main(BootInfo *info) {
     enable_write_combining((uintptr_t)info->framebuffer, (uint64_t)info->pitch * info->height * 4);
 
     audio_init();
+    net_init();
     boot_splash_show(info, backbuf);
     
     sched_init();

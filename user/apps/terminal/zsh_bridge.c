@@ -63,21 +63,27 @@ void term_zsh_exit(int code) {
     sys_exit(code);
 }
 
+extern void term_clear_lines(void);
+static int ansi_esc = 0, ansi_2j = 0;
 void term_zsh_write(const char *s, size_t n) {
     for (size_t i = 0; i < n; i++) {
-        char c = s[i];
+        unsigned char c = (unsigned char)s[i];
+        if (ansi_esc) {
+            if (ansi_esc == 1) { ansi_esc = (c == '[') ? 2 : 0; ansi_2j = 0; continue; }
+            if (c == '2') ansi_2j = 1;
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+                if (c == 'J' && ansi_2j) { term_clear_lines(); zsh_len = 0; }
+                ansi_esc = 0; ansi_2j = 0;
+            }
+            continue;
+        }
+        if (c == 0x1B) { ansi_esc = 1; continue; }
         if (c == '\r') continue;
         if (c == '\n') {
-            zsh_line[zsh_len] = 0;
-            term_push_line(zsh_line);
-            zsh_len = 0;
+            zsh_line[zsh_len] = 0; term_push_line(zsh_line); zsh_len = 0;
         } else if (c >= 32 && c <= 126) {
-            if (zsh_len + 1 >= 112) {
-                zsh_line[zsh_len] = 0;
-                term_push_line(zsh_line);
-                zsh_len = 0;
-            }
-            zsh_line[zsh_len++] = c;
+            if (zsh_len + 1 >= 112) { zsh_line[zsh_len] = 0; term_push_line(zsh_line); zsh_len = 0; }
+            zsh_line[zsh_len++] = (char)c;
         }
     }
 }

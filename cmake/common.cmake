@@ -16,7 +16,7 @@ set(KERNEL_INCLUDES "${CMAKE_SOURCE_DIR}/kernel/include" "${CMAKE_SOURCE_DIR}/li
 set(KERNEL_SOURCES
     "${CMAKE_SOURCE_DIR}/kernel/arch/gdt.c" "${CMAKE_SOURCE_DIR}/kernel/arch/paging.c" "${CMAKE_SOURCE_DIR}/kernel/arch/syscall.c" "${CMAKE_SOURCE_DIR}/kernel/arch/vmm.c"
     "${CMAKE_SOURCE_DIR}/kernel/drivers/acpi.c" "${CMAKE_SOURCE_DIR}/kernel/drivers/battery.c" "${CMAKE_SOURCE_DIR}/kernel/drivers/ahci.c" "${CMAKE_SOURCE_DIR}/kernel/drivers/ata.c"
-    "${CMAKE_SOURCE_DIR}/kernel/drivers/blockdev.c" "${CMAKE_SOURCE_DIR}/kernel/drivers/nvme.c" "${CMAKE_SOURCE_DIR}/kernel/drivers/pci.c" "${CMAKE_SOURCE_DIR}/kernel/drivers/audio.c"
+    "${CMAKE_SOURCE_DIR}/kernel/drivers/blockdev.c" "${CMAKE_SOURCE_DIR}/kernel/drivers/nvme.c" "${CMAKE_SOURCE_DIR}/kernel/drivers/pci.c" "${CMAKE_SOURCE_DIR}/kernel/drivers/audio.c" "kernel/drivers/net.c"
     "${CMAKE_SOURCE_DIR}/kernel/drivers/usb_msc.c" "${CMAKE_SOURCE_DIR}/kernel/fs/fat32.c" "${CMAKE_SOURCE_DIR}/kernel/libc/memory.c" "${CMAKE_SOURCE_DIR}/lib/img/img.c"
     "${CMAKE_SOURCE_DIR}/kernel/libc/setjmp.c" "${CMAKE_SOURCE_DIR}/kernel/libc/string.c" "${CMAKE_SOURCE_DIR}/kernel/libc/time.c" "${CMAKE_SOURCE_DIR}/kernel/console.c"
     "${CMAKE_SOURCE_DIR}/kernel/splash.c" "${CMAKE_SOURCE_DIR}/kernel/kernel.c" "${CMAKE_SOURCE_DIR}/kernel/sched.c" "${CMAKE_SOURCE_DIR}/kernel/kbd_events.c" "${CMAKE_SOURCE_DIR}/kernel/panic.c"
@@ -29,13 +29,13 @@ add_custom_command(OUTPUT "${CMAKE_SOURCE_DIR}/kernel/include/boot_logo_data.h"
 add_custom_target(sonion_logo DEPENDS "${CMAKE_SOURCE_DIR}/kernel/include/boot_logo_data.h")
 
 add_library(sonion_init_objs OBJECT
-    "${CMAKE_SOURCE_DIR}/user/init.c" "${CMAKE_SOURCE_DIR}/user/ulibc/stdio.c" "${CMAKE_SOURCE_DIR}/user/ulibc/time.c" "${CMAKE_SOURCE_DIR}/user/ulibc/memory.c"
-    "${CMAKE_SOURCE_DIR}/kernel/libc/string.c" "${CMAKE_SOURCE_DIR}/kernel/libc/stdlib.c" "${CMAKE_SOURCE_DIR}/kernel/libc/math.c" "${CMAKE_SOURCE_DIR}/lib/img/img.c" "${CMAKE_SOURCE_DIR}/lib/img/svg.c" "${CMAKE_SOURCE_DIR}/user/ulibc/memory.c" "${CMAKE_SOURCE_DIR}/kernel/libc/setjmp.c" "${CMAKE_SOURCE_DIR}/kernel/libc/locale_signal.c")
+    "${CMAKE_SOURCE_DIR}/user/init.c" "${CMAKE_SOURCE_DIR}/user/ulibc/stdio.c" "${CMAKE_SOURCE_DIR}/user/ulibc/time.c" "${CMAKE_SOURCE_DIR}/user/ulibc/memory.c" "user/net/tls.c"
+    "${CMAKE_SOURCE_DIR}/kernel/libc/string.c" "${CMAKE_SOURCE_DIR}/kernel/libc/stdlib.c" "${CMAKE_SOURCE_DIR}/kernel/libc/math.c" "${CMAKE_SOURCE_DIR}/lib/img/img.c" "${CMAKE_SOURCE_DIR}/lib/img/svg.c" "${CMAKE_SOURCE_DIR}/user/ulibc/memory.c" "user/net/tls.c" "${CMAKE_SOURCE_DIR}/kernel/libc/setjmp.c" "${CMAKE_SOURCE_DIR}/kernel/libc/locale_signal.c")
 target_compile_options(sonion_init_objs PRIVATE ${COMMON_C_FLAGS} -U_WIN32 -U_WIN64)
 target_include_directories(sonion_init_objs PRIVATE "${CMAKE_SOURCE_DIR}/user" ${KERNEL_INCLUDES})
 
 add_custom_command(OUTPUT "${OUT_INIT}"
-    COMMAND ${CMAKE_C_COMPILER} ${SONION_TARGET_FLAGS} ${LINK_FUSE_FLAG} -nostdlib "-Wl,--disable-dynamicbase,--image-base,0x0,-T,${CMAKE_SOURCE_DIR}/user/user.ld" $<TARGET_OBJECTS:sonion_init_objs> -o "${INIT_ELF}"
+    COMMAND ${CMAKE_C_COMPILER} ${SONION_USER_TARGET_FLAGS} ${LINK_FUSE_FLAG} -nostdlib "-Wl,-T,${CMAKE_SOURCE_DIR}/user/user.ld" $<TARGET_OBJECTS:sonion_init_objs> -o "${INIT_ELF}"
     COMMAND ${CMAKE_OBJCOPY} -O binary "${INIT_ELF}" "${OUT_INIT}"
     DEPENDS sonion_init_objs $<TARGET_OBJECTS:sonion_init_objs> "${CMAKE_SOURCE_DIR}/user/user.ld" WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" COMMAND_EXPAND_LISTS VERBATIM)
 add_custom_target(sonion_init DEPENDS "${OUT_INIT}")
@@ -61,7 +61,7 @@ target_compile_options(sonion_freetype_objs PRIVATE
     "-DFT_CONFIG_MODULES_H=<ftmodule.h>" "-DFT_CONFIG_OPTIONS_H=<ftoption.h>"
     -Wno-attributes -Wno-unused-function -Wno-unused-parameter -Wno-sign-compare -Wno-maybe-uninitialized
 )
-add_library(sonion_desktop_objs OBJECT ${DESKTOP_UI_SOURCES} "${CMAKE_SOURCE_DIR}/kernel/libc/string.c" "${CMAKE_SOURCE_DIR}/kernel/libc/stdlib.c" "${CMAKE_SOURCE_DIR}/kernel/libc/math.c" "${CMAKE_SOURCE_DIR}/lib/img/img.c" "${CMAKE_SOURCE_DIR}/lib/img/svg.c" "${CMAKE_SOURCE_DIR}/user/ulibc/memory.c")
+add_library(sonion_desktop_objs OBJECT ${DESKTOP_UI_SOURCES} "${CMAKE_SOURCE_DIR}/kernel/libc/string.c" "${CMAKE_SOURCE_DIR}/kernel/libc/stdlib.c" "${CMAKE_SOURCE_DIR}/kernel/libc/math.c" "${CMAKE_SOURCE_DIR}/lib/img/img.c" "${CMAKE_SOURCE_DIR}/lib/img/svg.c" "${CMAKE_SOURCE_DIR}/user/ulibc/memory.c" "user/net/tls.c")
 target_compile_options(sonion_desktop_objs PRIVATE ${COMMON_C_FLAGS} -U_WIN32 -U_WIN64)
 target_include_directories(sonion_desktop_objs PRIVATE "${CMAKE_SOURCE_DIR}/user/ui" "${CMAKE_SOURCE_DIR}/third_party/freetype_cfg" "${CMAKE_SOURCE_DIR}/third_party/freetype/include" "${CMAKE_SOURCE_DIR}/user/apps/terminal" "${CMAKE_SOURCE_DIR}/sdk/include" "${CMAKE_SOURCE_DIR}/kernel/include/libc")
 

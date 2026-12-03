@@ -30,7 +30,10 @@ void boot_splash_show(BootInfo *info, uint32_t *backbuf) {
     Image logo = {0, 0, 0};
     Image title = {0, 0, 0};
     int has_logo  = img_decode(boot_logo_data, sizeof(boot_logo_data), &logo);
-    int has_title = img_decode(boot_title_data, sizeof(boot_title_data), &title);
+    int has_title = 0;
+#ifdef BOOT_TITLE_DATA_AVAILABLE
+    has_title = img_decode(boot_title_data, sizeof(boot_title_data), &title);
+#endif
 
     int lw = 150, lh = 150;
     if (has_logo && logo.width > 0 && logo.height > 0) {

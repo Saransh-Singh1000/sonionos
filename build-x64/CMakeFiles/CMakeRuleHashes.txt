@@ -1,0 +1,11 @@
+# Hashes of file build rules.
+34df48b47ae141de1d541b9ddfaf4dfb /data/data/com.termux/files/home/os/sonionos/build/entry64.o
+284c9958c5f246f8c5eb32025ec1ac7c /data/data/com.termux/files/home/os/sonionos/disk/efi/boot/bootx64.efi
+256948eaf592e94c3e9b7ddf75195e5e /data/data/com.termux/files/home/os/sonionos/disk/sys/desktop.son
+94cdc2776acea84259f65254277f722e /data/data/com.termux/files/home/os/sonionos/disk/sys/init.bin
+0391741ea3a496ff858dc7d7bb895009 /data/data/com.termux/files/home/os/sonionos/kernel/include/boot_logo_data.h
+9289d0122ba70c51c1978bc1c90e9889 CMakeFiles/sonion_desktop
+9289d0122ba70c51c1978bc1c90e9889 CMakeFiles/sonion_init
+9289d0122ba70c51c1978bc1c90e9889 CMakeFiles/sonion_logo
+9289d0122ba70c51c1978bc1c90e9889 CMakeFiles/sonionos_all
+9289d0122ba70c51c1978bc1c90e9889 CMakeFiles/x86_64_uefi

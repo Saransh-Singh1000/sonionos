@@ -12,6 +12,8 @@ extern void kheap_stats(size_t *total_b, size_t *used_b, size_t *free_b, size_t 
 #include <string.h>
 #include <setjmp.h>
 #include <time.h>
+#include "arch/vmm.h"
+#include "drivers/net.h"
 extern void rtc_set_timezone(int offset_sec, const char *name);
 extern int rtc_get_timezone(char *name_out, size_t max_len);
 #include "console.h"
@@ -138,6 +140,7 @@ static int dev_open_path(const char *p) {
         if (strcmp(n, "input/ctl") == 0) return 112;
         if (strcmp(n, "power/ctl") == 0) return 113;
         if (strcmp(n, "rtc/ctl") == 0) return 114;
+        if (strcmp(n, "net/ctl") == 0) return 115;
     }
     return -1;
 }
@@ -210,6 +213,14 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
                 if (!fd_tab[i]) { fd_tab[i] = fp; return (uint64_t)i; }
             }
             fat32_close(fp);
+            if (a1 == 4) return (uint64_t)(int64_t)net_tcp_connect((uint32_t)a2, (uint16_t)a3);
+            if (a1 == 5) { if (!a2 || a3 == 0 || !user_ptr_ok((void *)a2, (size_t)a3)) return (uint64_t)-14; return (uint64_t)(int64_t)net_tcp_send((const void *)(uintptr_t)a2, (uint16_t)a3); }
+            if (a1 == 6) {
+                uint16_t ml = (uint16_t)(a3 & 0xFFFFU), to = (uint16_t)((a3 >> 16) & 0xFFFFU);
+                if (!a2 || ml == 0 || !user_ptr_ok((void *)a2, ml)) return (uint64_t)-14;
+                return (uint64_t)(int64_t)net_tcp_recv((void *)(uintptr_t)a2, ml, to ? to : 1000U);
+            }
+            if (a1 == 7) { net_tcp_close(); return 0; }
             return (uint64_t)-1LL;
         }
         case SYS_READ: {
@@ -264,6 +275,12 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
             if ((int)a1 == 110) {
                 char msg[96] = "backend="; strcat(msg, audio_backend_name());
                 strcat(msg, " rate=48000 ch=2 bits=16\n");
+                return (uint64_t)dev_copy_str((void *)a2, (size_t)a3, msg);
+            }
+            if ((int)a1 == 115) {
+                SonionNetStatus ns; net_get_status(&ns);
+                char msg[96] = "link="; strcat(msg, ns.link_up ? "up" : "down");
+                strcat(msg, ns.present ? " nic=rtl8139 ip=10.0.2.15 gw=10.0.2.2\n" : " nic=none\n");
                 return (uint64_t)dev_copy_str((void *)a2, (size_t)a3, msg);
             }
             if ((int)a1 == 114) {
@@ -392,6 +409,12 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
                 strcat(msg, " rate=48000 ch=2 bits=16\n");
                 return (uint64_t)dev_copy_str((void *)a2, (size_t)a3, msg);
             }
+            if ((int)a1 == 115) {
+                SonionNetStatus ns; net_get_status(&ns);
+                char msg[96] = "link="; strcat(msg, ns.link_up ? "up" : "down");
+                strcat(msg, ns.present ? " nic=rtl8139 ip=10.0.2.15 gw=10.0.2.2\n" : " nic=none\n");
+                return (uint64_t)dev_copy_str((void *)a2, (size_t)a3, msg);
+            }
             if ((int)a1 == 114) {
                 char tz[16], msg[64] = "tz=";
                 int off = rtc_get_timezone(tz, sizeof(tz));
@@ -469,6 +492,14 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
                 if (!dir_tab[i]) { dir_tab[i] = d; return (uint64_t)i; }
             }
             fat32_closedir(d);
+            if (a1 == 4) return (uint64_t)(int64_t)net_tcp_connect((uint32_t)a2, (uint16_t)a3);
+            if (a1 == 5) { if (!a2 || a3 == 0 || !user_ptr_ok((void *)a2, (size_t)a3)) return (uint64_t)-14; return (uint64_t)(int64_t)net_tcp_send((const void *)(uintptr_t)a2, (uint16_t)a3); }
+            if (a1 == 6) {
+                uint16_t ml = (uint16_t)(a3 & 0xFFFFU), to = (uint16_t)((a3 >> 16) & 0xFFFFU);
+                if (!a2 || ml == 0 || !user_ptr_ok((void *)a2, ml)) return (uint64_t)-14;
+                return (uint64_t)(int64_t)net_tcp_recv((void *)(uintptr_t)a2, ml, to ? to : 1000U);
+            }
+            if (a1 == 7) { net_tcp_close(); return 0; }
             return (uint64_t)-1LL;
         }
         case SYS_READDIR: if ((int)a1 == 200) return (uint64_t)dev_readdir_next((Fat32DirEntry *)a2);
@@ -554,6 +585,24 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
             if (!user_ptr_ok((void *)a1, sizeof(KeyEvent))) return (uint64_t)-14;
             return (uint64_t)kbd_pop_event((KeyEvent *)a1);
         }
+        case 37: { /* SYS_NET: a1=1 get_status(buf), a1=2 ping(dst_ip, timeout_ms) */
+            if (a1 == 1) {
+                if (!a2 || !user_ptr_ok((void *)a2, sizeof(SonionNetStatus))) return (uint64_t)-14;
+                net_get_status((SonionNetStatus *)(uintptr_t)a2);
+                return 0;
+            }
+            if (a1 == 2) return (uint64_t)(int64_t)net_ping((uint32_t)a2, (uint32_t)a3);
+            if (a1 == 3) { if (!a2 || !a3 || !user_ptr_ok((void *)a2, 1) || !user_ptr_ok((void *)a3, 4)) return (uint64_t)-14; return (uint64_t)(int64_t)net_dns_resolve((const char *)(uintptr_t)a2, (uint32_t *)(uintptr_t)a3); }
+            if (a1 == 4) return (uint64_t)(int64_t)net_tcp_connect((uint32_t)a2, (uint16_t)a3);
+            if (a1 == 5) { if (!a2 || a3 == 0 || !user_ptr_ok((void *)a2, (size_t)a3)) return (uint64_t)-14; return (uint64_t)(int64_t)net_tcp_send((const void *)(uintptr_t)a2, (uint16_t)a3); }
+            if (a1 == 6) {
+                uint16_t ml = (uint16_t)(a3 & 0xFFFFU), to = (uint16_t)((a3 >> 16) & 0xFFFFU);
+                if (!a2 || ml == 0 || !user_ptr_ok((void *)a2, ml)) return (uint64_t)-14;
+                return (uint64_t)(int64_t)net_tcp_recv((void *)(uintptr_t)a2, ml, to ? to : 1000U);
+            }
+            if (a1 == 7) { net_tcp_close(); return 0; }
+            return (uint64_t)-1LL;
+        }
         case 36: { /* SYS_TIMEZONE: a1=1 set(offset_sec, name), a1=2 get(name_out, max_len) */
             if (a1 == 1) {
                 const char *nm = (a2 && user_ptr_ok((void *)a3, 1)) ? (const char *)(uintptr_t)a3 : 0;
@@ -563,7 +612,22 @@ uint64_t syscall_dispatch(SyscallFrame *f, uint64_t num) {
             char *out = (a2 && a3 > 0 && user_ptr_ok((void *)a2, (size_t)a3)) ? (char *)(uintptr_t)a2 : 0;
             return (uint64_t)(int64_t)rtc_get_timezone(out, (size_t)a3);
         }
+        case 25: { /* SYS_MMAP(hint_vaddr, size_bytes, prot) */
+            if (a2 == 0 || a2 > (256ULL * 1024ULL * 1024ULL)) return 0;
+            return vmm_mmap(a1, a2);
+        }
+        case 26: { /* SYS_MUNMAP(vaddr, size_bytes) */
+            return (uint64_t)(int64_t)vmm_munmap(a1, a2);
+        }
         default:
+            if (a1 == 4) return (uint64_t)(int64_t)net_tcp_connect((uint32_t)a2, (uint16_t)a3);
+            if (a1 == 5) { if (!a2 || a3 == 0 || !user_ptr_ok((void *)a2, (size_t)a3)) return (uint64_t)-14; return (uint64_t)(int64_t)net_tcp_send((const void *)(uintptr_t)a2, (uint16_t)a3); }
+            if (a1 == 6) {
+                uint16_t ml = (uint16_t)(a3 & 0xFFFFU), to = (uint16_t)((a3 >> 16) & 0xFFFFU);
+                if (!a2 || ml == 0 || !user_ptr_ok((void *)a2, ml)) return (uint64_t)-14;
+                return (uint64_t)(int64_t)net_tcp_recv((void *)(uintptr_t)a2, ml, to ? to : 1000U);
+            }
+            if (a1 == 7) { net_tcp_close(); return 0; }
             return (uint64_t)-1LL;
     }
 }

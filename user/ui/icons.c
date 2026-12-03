@@ -8,9 +8,9 @@ static Image icons[ICON_COUNT];
 static int   icon_loaded[ICON_COUNT];
 
 static const char *paths[ICON_COUNT] = {
-    "/system/icons/computer.png",
-    "/system/icons/files.png",
-    "/system/icons/settings.png"
+    "/system/icons/activity.svg",
+    "/system/icons/filemanager.svg",
+    "/system/icons/settings.svg"
 };
 
 void icons_unload(void) {
@@ -25,7 +25,7 @@ void icons_unload(void) {
 void icons_init(void) {
     icons_unload();
     for (int i = 0; i < ICON_COUNT; i++) {
-        if (img_load(paths[i], &icons[i])) {
+        if (img_load_svg(paths[i], 48, 48, &icons[i])) {
             icon_loaded[i] = 1;
         }
     }

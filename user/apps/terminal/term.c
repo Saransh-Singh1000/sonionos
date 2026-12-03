@@ -19,6 +19,7 @@ static int  in_len = 0;
 static char cwd[256] = "/home";
 static uint32_t frame_ticks = 0;
 
+void term_clear_lines(void) { line_cnt = 0; }
 void term_push_line(const char *s) {
     if (line_cnt >= TERM_LINES) {
         memmove(lines[0], lines[1], (TERM_LINES - 1) * TERM_COLS);
@@ -218,8 +219,14 @@ static void term_exec_cmd(const char *raw) {
     }
 }
 
+static void term_draw_window(SonionWindow *w) {
+    (void)w;
+    term_draw();
+}
+
 void term_init(void) {
     term_win = win_create("Terminal - sonionOS", 160, 52, 720, 460);
+    if (term_win) win_set_draw_callback(term_win, term_draw_window);
     line_cnt = 0; in_len = 0; in_buf[0] = 0;
     term_printf("[sonionOS] Native Windowed Terminal Ready (CPL = %u)", get_current_cpl());
     term_printf("Type 'help' for commands, or click desktop icons for System/Files/Settings.");

@@ -14,9 +14,10 @@
 struct SonionWindow {
     int used, visible, minimized, maximized, x, y, w, h, sx, sy, sw, sh;
     uint8_t anim_kind, anim_step; int16_t ax0, ay0, aw0, ah0;
-    uint32_t bg_col; char title[48];
+    uint32_t bg_col; WinDrawCallback draw_cb; char title[48];
 };
 static struct SonionWindow wins[MAX_WINDOWS];
+static WinDrawCallback draw_callbacks[MAX_WINDOWS];
 static int z_order[MAX_WINDOWS], z_count = 0, drag_idx = -1, drag_ox = 0, drag_oy = 0, prev_btn = 0, wm_sw = 0, wm_sh = 0;
 static uint32_t *wm_fb = 0;
 static Image btn_svg[4];
@@ -51,6 +52,8 @@ void win_fill_rect(SonionWindow *w, int rx, int ry, int rw, int rh, uint32_t col
 void win_draw_text(SonionWindow *w, int rx, int ry, const char *s, uint32_t col) { if (win_is_visible(w) && s) raw_text(w->x + 8 + rx, w->y + 34 + ry, s, col, w->x + 8, w->y + 34, w->w - 16, w->h - 42); }
 void win_draw_bold_text(SonionWindow *w, int x, int y, const char *t, uint32_t col) { if (win_is_visible(w) && t && font_is_ready()) font_draw_role(wm_fb, wm_sw, wm_sh, w->x + 8 + x, w->y + 34 + y, FONT_ROLE_TERM_BOLD, t, col, w->x + 8, w->y + 34, w->w - 16, w->h - 42); }
 void win_draw_heading(SonionWindow *w, int x, int y, const char *t, uint32_t col) { if (win_is_visible(w) && t && font_is_ready()) font_draw_role(wm_fb, wm_sw, wm_sh, w->x + 8 + x, w->y + 34 + y, FONT_ROLE_HEADING, t, col, w->x + 8, w->y + 34, w->w - 16, w->h - 42); }
+void win_set_draw_callback(SonionWindow *w, WinDrawCallback cb) { int i = win_index(w); if (i >= 0) wins[i].draw_cb = cb; }
+void wm_draw_screen_text(int x, int y, const char *s, uint32_t col) { if (s && wm_fb) raw_text(x, y, s, col, 0, 0, wm_sw, wm_sh); }
 void win_set_title(SonionWindow *w, const char *t) { int i = win_index(w); if (i >= 0 && t) { strncpy(wins[i].title, t, 47); wins[i].title[47] = 0; } }
 SonionWindow *wm_focused_window(void) { for (int i = z_count - 1; i >= 0; i--) { int idx = z_order[i]; if (wins[idx].used && wins[idx].visible && !wins[idx].minimized) return &wins[idx]; } return 0; }
 void win_blit_xrgb_2x(SonionWindow *w, const uint32_t *src, int src_w, int src_h) {
@@ -165,6 +168,7 @@ void wm_update_and_draw(uint32_t *backbuf, int sw, int sh, const InputState *in)
             if (alpha > 140 && font_is_ready()) font_draw_role(wm_fb, wm_sw, wm_sh, rx + 14, ry + 10, FONT_ROLE_TITLE, w->title, is_foc ? 0x00F8FAFC : 0x0094A3B8, rx + 10, ry + 4, rw - 96, 26);
             if (alpha > 140) draw_win_svg_btns(rx, ry, rw, w->maximized, mx, my);
             draw_rrect_alpha(rx + 2, ry + 34, rw - 4, rh - 36, rad > 2 ? rad - 2 : 0, w->bg_col, alpha);
+            if (w->draw_cb && win_is_visible(w)) w->draw_cb(w);
         }
     }
 }

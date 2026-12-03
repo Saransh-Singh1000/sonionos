@@ -162,6 +162,18 @@ static inline int sys_dup2(int oldfd, int newfd) { return (int)syscall3(SYS_DUP2
 static inline int sys_stat(const char *path, SonionStat *st) { return (int)syscall3(SYS_STAT, (uint64_t)(uintptr_t)path, (uint64_t)(uintptr_t)st, 0); }
 static inline int sys_set_tz(int offset_sec, const char *name) { return (int)syscall3(36, 1, (uint64_t)(int64_t)offset_sec, (uint64_t)(uintptr_t)name); }
 static inline int sys_get_tz(char *name_out, size_t max_len) { return (int)syscall3(36, 2, (uint64_t)(uintptr_t)name_out, (uint64_t)max_len); }
+#define SYS_MMAP 25
+#define SYS_MUNMAP 26
+static inline void *sys_mmap(void *hint, size_t len, int prot) { return (void *)(uintptr_t)syscall3(SYS_MMAP, (uint64_t)(uintptr_t)hint, (uint64_t)len, (uint64_t)prot); }
+static inline int sys_munmap(void *addr, size_t len) { return (int)syscall3(SYS_MUNMAP, (uint64_t)(uintptr_t)addr, (uint64_t)len, 0); }
+typedef struct { int present, link_up; uint8_t mac[6]; uint32_t ip, gw, mask, rx_pkts, tx_pkts; } UserNetInfo;
+static inline int sys_net_info(UserNetInfo *out) { return (int)syscall3(37, 1, (uint64_t)(uintptr_t)out, 0); }
+static inline int sys_ping(uint32_t ip, uint32_t ms) { return (int)syscall3(37, 2, (uint64_t)ip, (uint64_t)ms); }
+static inline int sys_dns_resolve(const char *host, uint32_t *out_ip) { return (int)syscall3(37, 3, (uint64_t)(uintptr_t)host, (uint64_t)(uintptr_t)out_ip); }
+static inline int  sys_tcp_connect(uint32_t ip, uint16_t port) { return (int)syscall3(37, 4, (uint64_t)ip, (uint64_t)port); }
+static inline int  sys_tcp_send(const void *buf, uint16_t len) { return (int)syscall3(37, 5, (uint64_t)(uintptr_t)buf, (uint64_t)len); }
+static inline int  sys_tcp_recv(void *buf, uint16_t len, uint16_t timeout_ms) { return (int)syscall3(37, 6, (uint64_t)(uintptr_t)buf, (uint64_t)len | ((uint64_t)timeout_ms << 16)); }
+static inline void sys_tcp_close(void) { (void)syscall3(37, 7, 0, 0); }
 #endif
 
 

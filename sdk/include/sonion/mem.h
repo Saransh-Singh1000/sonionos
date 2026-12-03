@@ -8,4 +8,6 @@ static inline int sonion_kmem(SonionMemStats *out) {
     return rc;
 }
 void sonion_ui_mem(size_t *used_bytes, size_t *free_bytes, size_t *total_bytes);
+static inline void *sonion_mmap(void *hint, size_t len, int prot) { return sys_mmap(hint, len, prot); }
+static inline int sonion_munmap(void *addr, size_t len) { return sys_munmap(addr, len); }
 #endif

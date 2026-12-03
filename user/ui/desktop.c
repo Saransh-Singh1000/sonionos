@@ -9,13 +9,14 @@
 #include "usyscall.h"
 #include <stdio.h>
 #include <string.h>
+#include <img.h>
 
 static BootInfo *d_info;
 static int mouse_x, mouse_y, previous_click;
 static int selected_icon = -1;
 static int switcher_cx = -58, switcher_alpha = 105;
 
-static Image tray_svg[3];
+static Image tray_svg[4];
 static int tray_svg_done = 0;
 static int clock_12h = 0, tray_clk_x0 = 0, tray_clk_x1 = 0;
 static int tb_rrect_ins(int dy, int h, int r) {
@@ -47,6 +48,68 @@ static void tint_tray_white(Image *im) {
 static SonionWindow *sys_win = 0;
 static SonionWindow *files_win = 0;
 static SonionWindow *set_win = 0;
+static void desktop_draw_window(SonionWindow *w);
+static Image terminal_icon;
+static int terminal_icon_loaded = 0;
+
+static Image dock_icons[5];
+static int dock_icon_loaded[5] = {0};
+
+static unsigned int terminal_anim_phase = 0;
+
+static uint32_t terminal_mix(uint32_t a, uint32_t b, int t) {
+    int r = (((a >> 16) & 255) * (64-t) + ((b >> 16) & 255) * t) / 64;
+    int g = (((a >> 8) & 255) * (64-t) + ((b >> 8) & 255) * t) / 64;
+    int bl = ((a & 255) * (64-t) + (b & 255) * t) / 64;
+    return (r << 16) | (g << 8) | bl;
+}
+
+static void draw_glow_outline(int x, int y, int w, int h, int radius,
+                              uint32_t color, uint8_t alpha) {
+    for (int i = 0; i < w + radius * 2; i++) {
+        gfx_blend_pixel(x-radius+i, y-radius, color, alpha);
+        gfx_blend_pixel(x-radius+i, y+h+radius-1, color, alpha);
+    }
+    for (int i = 0; i < h + radius * 2; i++) {
+        gfx_blend_pixel(x-radius, y-radius+i, color, alpha);
+        gfx_blend_pixel(x+w+radius-1, y-radius+i, color, alpha);
+    }
+}
+
+static void draw_terminal_tile(int x, int y, int hovered) {
+    int phase = terminal_anim_phase % 192;
+    uint32_t violet = 0x008B5CF6;
+    uint32_t electric = 0x00A855F7;
+    uint32_t magenta = 0x00D946EF;
+    uint32_t glow;
+
+    if (phase < 64) glow = terminal_mix(violet, electric, phase);
+    else if (phase < 128) glow = terminal_mix(electric, magenta, phase-64);
+    else glow = terminal_mix(magenta, violet, phase-128);
+
+    for (int r = 4; r >= 1; r--) {
+        int alpha = hovered ? 48-r*6 : 25-r*3;
+        draw_glow_outline(x, y, 40, 40, r, glow, (uint8_t)alpha);
+    }
+
+    gfx_fill_rect(x, y, 40, 40, 0x00150927);
+    gfx_rect(x, y, 40, 40, 0x00512A83);
+    gfx_fill_rect(x+2, y+2, 36, 36, 0x00281745);
+    gfx_rect(x+2, y+2, 36, 36, glow);
+    gfx_fill_rect(x+5, y+5, 30, 30, 0x00BBA3FF);
+    gfx_rect(x+4, y+4, 32, 32, 0x006B35B5);
+
+    if (terminal_icon_loaded) {
+        gfx_draw_image(terminal_icon.pixels, terminal_icon.width,
+                       terminal_icon.height, x+5, y+5, 30, 30);
+    } else {
+        gfx_fill_rect(x+10, y+12, 20, 16, 0x000D0920);
+        gfx_fill_rect(x+13, y+16, 6, 2, 0x00FFFFFF);
+        gfx_fill_rect(x+18, y+19, 2, 5, 0x00FFFFFF);
+        gfx_fill_rect(x+18, y+23, 7, 2, 0x00FFFFFF);
+    }
+}
+
 
 static int inside(int x, int y, int rx, int ry, int rw, int rh) {
     return x >= rx && y >= ry && x < rx + rw && y < ry + rh;
@@ -57,7 +120,7 @@ static int dock_y(void) {
 }
 
 static void open_sys_window(void) {
-    if (!sys_win) sys_win = win_create("System Monitor", 96, 84, 430, 230);
+    if (!sys_win) { sys_win = win_create("System Monitor", 96, 84, 430, 230); if (sys_win) win_set_draw_callback(sys_win, desktop_draw_window); }
     else win_set_visible(sys_win, 1);
 }
 
@@ -67,7 +130,7 @@ static void open_files_window(void) {
 }
 
 static void open_set_window(void) {
-    if (!set_win) set_win = win_create("Settings & Devices", 184, 152, 440, 230);
+    if (!set_win) { set_win = win_create("Settings & Devices", 184, 152, 440, 230); if (set_win) win_set_draw_callback(set_win, desktop_draw_window); }
     else win_set_visible(set_win, 1);
 }
 
@@ -98,13 +161,7 @@ static void draw_open_apps(void) {
         if (inner >= 0 && inner < (int)d_info->width) gfx_blend_pixel(inner, y, 0x0022D3EE, alpha);
     }
 
-    int ix = cx + 30, iy = cy - 20;
-    gfx_fill_rect(ix, iy, 40, 40, near ? 0x0038BDF8 : 0x002B5675);
-    gfx_rect(ix, iy, 40, 40, near ? 0x00FFFFFF : 0x007B9BB8);
-    gfx_fill_rect(ix + 8, iy + 9, 24, 22, 0x00090D16);
-    gfx_fill_rect(ix + 12, iy + 15, 8, 2, 0x00FFFFFF);
-    gfx_fill_rect(ix + 18, iy + 19, 2, 7, 0x00FFFFFF);
-    gfx_fill_rect(ix + 18, iy + 24, 8, 2, 0x00FFFFFF);
+    draw_terminal_tile(cx + 30, cy - 20, near);
 }
 
 static void draw_scene(void) {
@@ -146,6 +203,7 @@ static void draw_scene(void) {
             img_load_svg("/system/icons/wificonnected.svg", 18, 18, &tray_svg[0]); tint_tray_white(&tray_svg[0]);
             img_load_svg("/system/icons/battery.svg",       20, 20, &tray_svg[1]); tint_tray_white(&tray_svg[1]);
             img_load_svg("/system/icons/clock.svg",         18, 18, &tray_svg[2]); tint_tray_white(&tray_svg[2]);
+            img_load_svg("/system/icons/wifidisconnected.svg", 18, 18, &tray_svg[3]); tint_tray_white(&tray_svg[3]);
         }
         static int bat_present = 0, bat_pct = 100, bat_chg = 0, bat_poll = 0;
         if ((bat_poll++ % 45) == 0) {
@@ -208,19 +266,41 @@ static void draw_scene(void) {
             img_blit(fb, (int)w, (int)h, &tray_svg[1], bx, by, 20, 20);
             rx -= 14;
         }
-        if (tray_svg[0].pixels) { rx -= 18; img_blit(fb, (int)w, (int)h, &tray_svg[0], rx, tb_y + 17, 18, 18); }
+        static int net_up = 0, net_poll_cnt = 0; if ((net_poll_cnt++ % 60) == 0) { UserNetInfo ni; net_up = (sys_net_info(&ni) == 0 && ni.link_up) ? 1 : 0; } const Image *wic = (net_up && tray_svg[0].pixels) ? &tray_svg[0] : (tray_svg[3].pixels ? &tray_svg[3] : &tray_svg[0]); if (wic->pixels) { rx -= 18; img_blit(fb, (int)w, (int)h, wic, rx, tb_y + 17, 18, 18); }
     }
     draw_open_apps();
+    terminal_anim_phase = (terminal_anim_phase + 1) % 192;
 }
 
-void desktop_console_bounds(int *x, int *y, int *w, int *h) { if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0; }
-int  desktop_console_visible(void) { return 0; }
-void desktop_refresh(void) { if (d_info) draw_scene(); }
+void desktop_console_bounds(int *x, int *y, int *w, int *h) {
+    if (x) *x = 0;
+    if (y) *y = 0;
+    if (w) *w = 0;
+    if (h) *h = 0;
+}
+
+int desktop_console_visible(void) {
+    return 0;
+}
+
+void desktop_refresh(void) {
+    if (d_info) draw_scene();
+}
 
 void desktop_init(BootInfo *info, uint32_t *backbuf) {
     if (!info || !backbuf || !info->width || !info->height) return;
     d_info = info;
     gfx_init(info, backbuf);
+    if (img_load_svg("/system/icons/activity.svg", 30, 30, &terminal_icon))
+        terminal_icon_loaded = 1;
+    if (img_load_svg("/system/icons/activity.svg", 32, 32, &dock_icons[1]))
+        dock_icon_loaded[1] = 1;
+    if (img_load_svg("/system/icons/filemanager.svg", 32, 32, &dock_icons[2]))
+        dock_icon_loaded[2] = 1;
+    if (img_load_svg("/system/icons/settings.svg", 32, 32, &dock_icons[3]))
+        dock_icon_loaded[3] = 1;
+    if (img_load_svg("/system/icons/close.svg", 32, 32, &dock_icons[4]))
+        dock_icon_loaded[4] = 1;
     mouse_x = (int)info->width / 2;
     mouse_y = (int)info->height / 2;
     draw_scene();
@@ -253,10 +333,9 @@ void desktop_update(const InputState *input) {
     draw_scene();
 }
 
-void desktop_draw_apps(void) {
-    term_draw();
+static void desktop_draw_window(SonionWindow *w) {
 
-    if (sys_win && win_is_visible(sys_win)) {
+    if (w == sys_win) {
         char line[96];
         uint64_t km[7] = {0};
         sys_kmem(km);
@@ -290,7 +369,7 @@ void desktop_draw_apps(void) {
         }
     }
 
-    if (set_win && win_is_visible(set_win)) {
+    if (w == set_win) {
         win_draw_text(set_win, 8, 8, "Active Hardware & Control Devices (/dev/*):", 0x0038BDF8);
         const char *ctls[4] = { "/dev/video/ctl", "/dev/input/ctl", "/dev/tty0.ctl", "/dev/power/ctl" };
         for (int i = 0; i < 4; i++) {
