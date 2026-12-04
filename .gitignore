@@ -1,6 +1,7 @@
-# Build & Release Artifacts
+﻿# Build & Release Artifacts
 build/
 build-cmake/
+build-x64/
 *.o
 *.a
 *.bin
